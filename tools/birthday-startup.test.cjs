@@ -6,11 +6,12 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
 
-async function startServer(t, profile = 'birthday') {
+async function startServer(t, profile = 'birthday', env = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'birthday-startup-'));
   const child = fork('dist/api/main.js', [], {
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     env: {
+      ...env,
       NODE_ENV: 'production',
       MARAMATAKA_PROFILE: profile,
       MARAMATAKA_ASTRONOMY_CACHE_PATH: join(dir, 'cache.json'),
@@ -47,6 +48,41 @@ async function startServer(t, profile = 'birthday') {
     });
   });
   return { dir, child, origin: 'http://127.0.0.1:' + port, logs: () => output };
+}
+
+for (const proxy of ['direct', 'loopback']) {
+  test(`birthday rate limit uses the configured client boundary: ${proxy}`, async (t) => {
+    const { origin, logs } = await startServer(t, 'birthday', {
+      BIRTHDAY_RATE_LIMIT: '2',
+      TRUST_PROXY: proxy === 'direct' ? '' : proxy,
+    });
+    // Exercise the HTTP middleware without spending CPU on astronomy.
+    const submit = async (forwarded) => {
+      const response = await fetch(origin + '/api/maramataka/birthday', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': forwarded,
+        },
+        body: '{}',
+      });
+      await response.text();
+      return response;
+    };
+    assert.equal((await submit('192.0.2.1')).status, 400);
+    assert.equal((await submit('192.0.2.1')).status, 400);
+    const limited = await submit('192.0.2.3, 192.0.2.1');
+    assert.equal(limited.status, 429);
+    const retry = Number(limited.headers.get('retry-after'));
+    assert.ok(retry >= 1 && retry <= 60);
+    assert.equal(limited.headers.get('cache-control'), 'no-store');
+    assert.equal(
+      (await submit('192.0.2.2')).status,
+      proxy === 'direct' ? 429 : 400,
+    );
+    assert.equal((await fetch(origin + '/api/locations')).status, 200);
+    assert.doesNotMatch(logs(), /192\.0\.2\./);
+  });
 }
 
 test('full calendar API keeps birthday lookups off disk', async (t) => {

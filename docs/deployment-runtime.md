@@ -30,8 +30,17 @@ a proxy, prefer trusted proxy addresses or subnets for `TRUST_PROXY`.
 Use `TRUST_PROXY=1` only if every request passes through exactly one trusted
 proxy that sets the client address and direct access is blocked. Leave it
 unset for direct connections. Without proxy trust, all proxied clients may
-share the proxy's quota. Use an upstream
-limiter for a shared quota across replicas.
+share the proxy's quota. Use an upstream limiter for a shared quota across replicas.
+
+On Render, do not infer a hop count from the public hostname. Confirm which
+proxies append or replace X-Forwarded-For and which routes reach the origin
+before setting TRUST_PROXY. Leave it unset until those boundaries are known.
+In an isolated preview, set BIRTHDAY_RATE_LIMIT=2 and submit two synthetic
+lookups from one network. A third should return 429 with Retry-After, while
+a separate network should still get a result. Check again after the window
+resets. Do not run this quota test on a shared live demo or log raw IPs.
+The local startup suite tests direct connections and a trusted loopback proxy;
+it cannot establish the hosted proxy chain.
 
 Before making the birthday service public:
 
