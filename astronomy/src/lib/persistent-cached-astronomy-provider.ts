@@ -201,6 +201,15 @@ export class PersistentCachedAstronomyProvider implements AstronomyProvider {
     );
   }
 
+  async getBirthdaySky(
+    location: Location,
+    marker: StarMarkerDefinition,
+    start: Date,
+    end: Date,
+  ) {
+    return this.provider.getBirthdaySky?.(location, marker, start, end);
+  }
+
   async getStarMarkers(
     date: string,
     location: Location,
@@ -295,7 +304,8 @@ export class PersistentCachedAstronomyProvider implements AstronomyProvider {
     year: number,
     location: Location,
   ): Promise<DawnSunriseExtremes> {
-    if (!this.provider.getSunriseExtremes) {
+    const getSunriseExtremes = this.provider.getSunriseExtremes;
+    if (!getSunriseExtremes) {
       throw new Error('Sunrise extremes are unavailable from astronomy provider.');
     }
 
@@ -307,7 +317,7 @@ export class PersistentCachedAstronomyProvider implements AstronomyProvider {
           this.locationOnlyCacheKey(location),
         ].join(':'),
       ),
-      () => this.provider.getSunriseExtremes!(year, location),
+      () => getSunriseExtremes.call(this.provider, year, location),
       (extremes) => ({
         ...extremes,
         northernmost: {

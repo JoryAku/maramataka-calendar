@@ -24,7 +24,11 @@ type HorizonBody = {
   selector: 'app-maramataka-today-view',
   imports: [CommonModule],
   templateUrl: './maramataka-today-view.html',
-  styleUrl: './maramataka-today-view.css',
+  styleUrls: [
+    './maramataka-today-view.feature.css',
+    './maramataka-today-view.dawn.css',
+    './maramataka-today-view.css',
+  ],
 })
 export class MaramatakaTodayView {
   private readonly moonVisualRadius = 42;
@@ -138,10 +142,10 @@ export class MaramatakaTodayView {
     return moon;
   });
 
-  protected readonly dawnVisibleBodies = computed(() => [
-    ...this.dawnVisibleMarkers(),
-    ...(this.dawnVisibleMoon() ? [this.dawnVisibleMoon()!] : []),
-  ]);
+  protected readonly dawnVisibleBodies = computed(() => {
+    const moon = this.dawnVisibleMoon();
+    return [...this.dawnVisibleMarkers(), ...(moon ? [moon] : [])];
+  });
 
   protected readonly dawnHiddenMarkerCount = computed(
     () =>

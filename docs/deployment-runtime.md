@@ -4,7 +4,103 @@ This document records the current production runtime contract for the Maramataka
 Calendar app. It keeps the hosting platform flexible while making the API,
 frontend, and astronomy cache expectations explicit.
 
-## Runtime Shape
+## Birthday-only demo
+
+With dependencies installed, build just the API and its static assets:
+
+```sh
+npm run build:birthday
+NODE_ENV=production BIRTHDAY_HOST=127.0.0.1 PORT=3100 npm run start:birthday
+```
+
+Open http://127.0.0.1:3100/ locally. The start script sets
+`MARAMATAKA_PROFILE=birthday`. For a hosted service, omit the loopback
+binding and use the platform's port. No Angular server, cross-origin setup,
+database or writable astronomy volume is needed. The same rules and live
+astronomy provider run with bounded in-memory caches, cleared on restart.
+
+Only the birthday page and assets, GET locations, health checks and
+POST /api/maramataka/birthday are exposed. Other API routes including
+OpenAPI return 404. Each process allows 60 submissions per client IP per
+fixed minute by default (`BIRTHDAY_RATE_LIMIT`, positive integer). A 429
+includes Retry-After in seconds. Shared Wi-Fi may count as one IP. Behind
+a proxy, prefer trusted proxy addresses or subnets for `TRUST_PROXY`.
+Use `TRUST_PROXY=1` only if every request passes through exactly one trusted
+proxy that sets the client address and direct access is blocked. Leave it
+unset for direct connections. Without proxy trust, all proxied clients may
+share the proxy's quota. Use an upstream
+limiter for a shared quota across replicas.
+
+For local verification install the Playwright browsers once with
+`npm exec -- playwright install chromium webkit`. These are not needed on the host.
+After building, run `npm run test:birthday-startup` to check the production
+entry point, assets, restricted routes, live lookup and default 8× cache
+limits on an ephemeral loopback port. Chromium and WebKit also check location
+loading, PNG sharing and fallback, and calendar downloads for both estimated
+and known birth times. This is also part of `npm run verify`.
+
+Run `npm run benchmark:birthday` for 1,000 synthetic lookups
+or `npm run benchmark:birthday -- 5000` for the longer run. This starts its
+own production process on 127.0.0.1:3184 with an elevated test quota. Ten
+warm repeats are excluded from latency distributions but included in elapsed
+and CPU time. Reports show per-block milliseconds, cumulative CPU and peak
+RSS, and retained heap after forced GC every 1,000 requests. These are local
+measurements, not hosted response-time guarantees. Only the benchmark worker
+freezes calendar time at 2026-12-29 00:00 UTC; elapsed and CPU clocks run
+normally. Compare responses only with baselines for that instant and schema.
+The harness fails at 512 MiB peak server RSS, checked after each batch and
+forced GC. This is a safety check, not an OS-enforced memory cap.
+
+Original 1× reference run (Node 20.19.0, seed 12345, 21 locations): 5,000
+successful requests in 420.74 seconds, zero cache files, 113 MiB peak RSS.
+The first 1,000 matched the previous prototype's responses exactly (481 ms
+median, 1,833 ms p95 including bursts of 10, 25 and 50). Later blocks ran
+at concurrency 10; workspace verification overlapped the second block.
+Post-GC heap at each checkpoint was 21.8, 22.1, 22.2, 22.3 and 22.4 MiB.
+This short stress test does not establish long-term leak freedom.
+
+### Comparing birthday cache sizes
+
+Build once with `npm run build:birthday`. Run these separately for clean
+latency measurements; each starts with an empty cache:
+
+```sh
+BIRTHDAY_CACHE_MULTIPLIER=1 npm run benchmark:birthday -- 5000
+BIRTHDAY_CACHE_MULTIPLIER=8 BIRTHDAY_CACHE_SCOPE=calibration npm run benchmark:birthday -- 5000
+BIRTHDAY_CACHE_MULTIPLIER=8 BIRTHDAY_CACHE_SCOPE=all npm run benchmark:birthday -- 5000
+```
+
+The multiplier is an integer from 1 to 16. It scales entry limits, not
+allocated memory. Scope defaults to `all` (astronomy provider and calendar
+service caches, not timezone formatters or rate limits). `calibration` scales
+only the annual calibration marker cache. The same variables work with
+`npm run start:birthday`. Both the birthday server and benchmark default to
+8× across all these caches. Set `BIRTHDAY_CACHE_MULTIPLIER=1` to restore
+original capacities. The full calendar ignores both settings.
+
+Each benchmark checkpoint reports cumulative lookups (hits and misses),
+capacity evictions and limits by cache over private process IPC. No cache keys
+or values are reported. Hits include reuse of in-flight promises. Evictions
+exclude explicit deletes such as failed calculations. The benchmark enables
+counters even for the 1× control. Use `BIRTHDAY_BENCH_PORT` to change the
+loopback port from 3184.
+
+Local Node 20 comparison, 5,000 requests per process:
+
+| Limits | CPU first 1,000 | CPU total | Final post-GC heap | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 85.64 s | 425.27 s | 22.3 MiB | 138 MiB |
+| Calibration only ×8 | 57.46 s | 157.11 s | 24.6 MiB | 108 MiB |
+| All ×8 | 50.07 s | 119.44 s | 41.3 MiB | 142 MiB |
+
+All runs had zero errors and their first 1,000 results matched the previous
+prototype. Calibration misses fell from 17,435 to 2,246 and evictions from
+16,923 to zero with either increase. Runs overlapped each other and local
+builds. Treat process CPU and retained heap as estimates; peak RSS varies
+with GC and system load. These are warmed workload savings, not a guarantee
+of faster first requests.
+
+## Full calendar runtime shape
 
 The app has two deployable pieces:
 
@@ -305,8 +401,9 @@ Before deployment, run:
 npm run ci
 ```
 
-CI uses stub astronomy data so it does not depend on live astronomy
-availability.
+The Nx suites run with stub astronomy. CI then runs the built birthday
+profile with local astronomy calculations and checks its exports in Chromium
+and WebKit. Install Playwright browsers before running CI locally.
 
 For a production smoke test after deployment:
 

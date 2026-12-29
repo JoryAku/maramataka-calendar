@@ -78,6 +78,24 @@ balancing rule:
   trailing mata names are dropped.
 - The next Whiro moonrise closes the current marama and begins the next.
 
+## Birthday calculator conventions
+
+These are app conventions for celebrating birthdays under the active model.
+They do not change the generated calendar or claim a universal tikanga.
+
+- Resolve the birth mata and marama at the birthplace, using local midnight
+  at the start of the birth date as an estimate when the time is unknown.
+- Return the current or next recurrence. A mata includes its opening moonrise
+  and excludes the following moonrise.
+- Use the same New Moon anchors as the annual calendar, from the preceding
+  year through two years ahead, to resolve shifts in the following Pipiri.
+- When the birth marama ends before the birth mata, observe the birthday on
+  the Whiro opening the following marama. Keep the original birth labels.
+- For a Ruhanui birth, skip years without Ruhanui. Explain its absence in the
+  current local Gregorian year and show the next Ruhanui start separately
+  from the birthday. If that Ruhanui is short, the same Whiro rule applies.
+  The search checks up to 19 future years before returning an unavailable date.
+
 ## Dawn Star Marker Rule
 
 The star layer uses Astronomy Engine sky positions for the selected location.

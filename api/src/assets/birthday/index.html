@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en-NZ">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Maramataka Birthday Calculator</title>
+    <link rel="stylesheet" href="birthday.css" />
+    <script defer src="birthday.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <svg class="emblem" viewBox="0 0 120 88" aria-hidden="true">
+          <circle cx="60" cy="44" r="40" fill="#26332f" />
+          <path d="M60 4a40 40 0 0 1 0 80a21 40 0 0 1 0-80" fill="#f1efe6" />
+          <path d="M16 4l2 8 8 2-8 2-2 8-2-8-8-2 8-2z" fill="#f0c66b" />
+        </svg>
+        <h1><span>Maramataka Birthday</span> Calculator</h1>
+      </header>
+      <form autocomplete="off" method="post">
+        <label>Date of birth<input required type="date" id="date" /></label>
+        <label
+          >Birthplace<select required id="place">
+            <option value="">Nearest location</option>
+          </select></label
+        >
+        <details>
+          <summary>Birth time (optional)</summary>
+          <label>Local time<input type="time" id="time" /></label>
+        </details>
+        <button disabled>Find my next birthday</button>
+      </form>
+      <p id="status" role="status"></p>
+      <section aria-label="Birthday results" tabindex="-1"></section>
+      <footer>Based on Living by the Stars · 2021–2024</footer>
+    </main>
+  </body>
+</html>

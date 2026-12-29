@@ -51,6 +51,10 @@ enough to scan, and edit it whenever the project workflow changes.
   `npm run verify:fast`
 - Full local verification:
   `npm run verify`
+- Full verification includes the built birthday server startup check on an
+  ephemeral loopback port. Run it alone after `npm run build:birthday` with
+  `npm run test:birthday-startup`. Browser coverage requires Playwright
+  Chromium and WebKit (`npm exec -- playwright install chromium webkit`).
 - API tests:
   `npm exec -- nx test api --skipNxCache --outputStyle=static`
 - Domain tests:

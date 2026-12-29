@@ -1,3 +1,5 @@
+import { BoundedCache } from './bounded-cache';
+
 export interface LocalDateTimeParts {
   year: number;
   month: number;
@@ -9,9 +11,43 @@ export interface LocalDateTimeParts {
 
 const HOUR_MS = 60 * 60 * 1000;
 
+// Cache the formatter, never the offset. Historical offsets depend on the instant.
+function formatterFor(options: Intl.DateTimeFormatOptions) {
+  const cache = new BoundedCache<string, Intl.DateTimeFormat>(32);
+  return (timeZone: string) => {
+    let formatter = cache.get(timeZone);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat('en-NZ', { ...options, timeZone });
+      cache.set(timeZone, formatter);
+    }
+    return formatter;
+  };
+}
+
+const dateOptions = {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+} as const;
+const clockOptions = {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+} as const;
+const dateFormatter = formatterFor(dateOptions);
+const offsetFormatter = formatterFor({
+  ...clockOptions,
+  timeZoneName: 'shortOffset',
+});
+const localFormatter = formatterFor({
+  ...dateOptions,
+  ...clockOptions,
+  second: '2-digit',
+});
+
 export function validateIanaTimezone(timezone: string): void {
   try {
-    new Intl.DateTimeFormat('en-NZ', { timeZone: timezone }).format(new Date());
+    dateFormatter(timezone);
   } catch {
     throw new Error(`Invalid IANA timezone: ${timezone}`);
   }
@@ -20,13 +56,7 @@ export function validateIanaTimezone(timezone: string): void {
 export function getTimezoneOffsetHours(timezone: string, date: Date): number {
   validateIanaTimezone(timezone);
 
-  const formatter = new Intl.DateTimeFormat('en-NZ', {
-    timeZone: timezone,
-    timeZoneName: 'shortOffset',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  });
+  const formatter = offsetFormatter(timezone);
   const timezoneName = formatter
     .formatToParts(date)
     .find((part) => part.type === 'timeZoneName')?.value;
@@ -57,12 +87,7 @@ export function getTimezoneOffsetHours(timezone: string, date: Date): number {
 export function formatIsoDateInTimezone(date: Date, timezone: string): string {
   validateIanaTimezone(timezone);
 
-  const formatter = new Intl.DateTimeFormat('en-NZ', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
+  const formatter = dateFormatter(timezone);
   const parts = formatter.formatToParts(date);
   const year = parts.find((part) => part.type === 'year')?.value;
   const month = parts.find((part) => part.type === 'month')?.value;
@@ -117,16 +142,7 @@ function matchesLocalDateTimeParts(
   timezone: string,
   dateTimeParts: LocalDateTimeParts,
 ): boolean {
-  const formatter = new Intl.DateTimeFormat('en-NZ', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  });
+  const formatter = localFormatter(timezone);
 
   const formattedParts = formatter.formatToParts(date);
   const year = Number(

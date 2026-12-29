@@ -75,6 +75,81 @@ const mataSchema = {
   },
 };
 
+export const birthdaySchema = {
+  type: 'object',
+  properties: {
+    timezone: { type: 'string' },
+    ruleSet: ruleSetSummarySchema,
+    timeBasis: { type: 'string', enum: ['birth-time', 'local-midnight'] },
+    birthMarker: {
+      type: 'object',
+      nullable: true,
+      properties: {
+        name: { type: 'string' },
+        englishName: { type: 'string' },
+        type: { type: 'string' },
+      },
+    },
+    birthdaySky: {
+      type: 'object',
+      nullable: true,
+      properties: {
+        waxing: { type: 'boolean' },
+        phase: { type: 'string' },
+        fractionIlluminated: { type: 'number' },
+        rise: {
+          type: 'object',
+          nullable: true,
+          required: ['risesAt', 'direction', 'azimuthDegrees', 'light'],
+          properties: {
+            risesAt: isoDateTime,
+            light: { type: 'string', enum: ['daylight', 'twilight', 'night'] },
+            direction: { type: 'string' },
+            azimuthDegrees: { type: 'number' },
+          },
+        },
+      },
+    },
+    ruhanuiAbsentThisYear: {
+      type: 'boolean',
+      description: 'A Ruhanui birth with no Ruhanui in the current local Gregorian year.',
+    },
+    nextRuhanuiStartsAt: { ...isoDateTime, nullable: true },
+    mata: { type: 'string' },
+    marama: { type: 'string' },
+    startsAt: isoDateTime,
+    endsAt: isoDateTime,
+    nextBirthday: {
+      type: 'object',
+      nullable: true,
+      required: ['startsAt', 'endsAt', 'isCurrent', 'observedOnWhiro'],
+      properties: {
+        observedOnWhiro: {
+          type: 'boolean',
+          description: 'The birth mata was omitted, so the birthday falls on the following Whiro.',
+        },
+        startsAt: isoDateTime,
+        endsAt: isoDateTime,
+        isCurrent: {
+          type: 'boolean',
+          description: 'True from the opening moonrise until the next moonrise, exclusive.',
+        },
+      },
+    },
+    moon: {
+      type: 'object',
+      nullable: true,
+      properties: {
+        risesAt: isoDateTime,
+        setsAt: isoDateTime,
+        elapsedSeconds: { type: 'integer' },
+        aboveHorizon: { type: 'boolean' },
+        progressPercent: { type: 'number', nullable: true },
+      },
+    },
+  },
+};
+
 const nightSchema = {
   type: 'object',
   required: ['mata', 'startsAt', 'endsAt'],

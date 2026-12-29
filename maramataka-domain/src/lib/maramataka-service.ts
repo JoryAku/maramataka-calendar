@@ -1,6 +1,8 @@
 import {
   AstronomyProvider,
   AstronomyProviderError,
+  BoundedCache,
+  CacheProfile,
   DawnSky,
   findAstronomyProviderError,
   formatIsoDateInTimezone,
@@ -89,6 +91,11 @@ const MONTH_CACHE_LIMIT = 48;
 const YEAR_CACHE_LIMIT = 12;
 const YEAR_CORE_CACHE_LIMIT = 12;
 
+// Resolving the following Pipiri can require counting through its next candidate.
+function starYearAnchorYears(year: number): number[] {
+  return [year - 1, year, year + 1, year + 2];
+}
+
 interface YearMonthResult {
   month: MaramatakaYearMonth;
   events: MaramatakaYearEvent[];
@@ -125,6 +132,7 @@ interface MoonRiseDateRange {
 }
 
 export interface MaramatakaServiceDependencies {
+  cacheProfile?: CacheProfile;
   astronomyProvider: AstronomyProvider;
   calculateWhiroStartFn?: WhiroCalculatorFn;
   generateMaramatakaMonthFn?: MonthGeneratorFn;
@@ -144,23 +152,53 @@ export class MaramatakaService {
   private readonly ruleSet: MaramatakaRuleSet;
   private readonly ruleSetFingerprint: string;
   private readonly ruleSetMarkerDefinitions: StarMarkerDefinition[];
-  private readonly matarikiHolidayNewMoonCache = new Map<
+  private readonly matarikiHolidayNewMoonCache: BoundedCache<
     string,
     NewMoon | undefined
-  >();
-  private readonly annualMarkerFirstAppearanceCache = new Map<
+  >;
+  private readonly annualMarkerFirstAppearanceCache: BoundedCache<
     string,
     Promise<StarMarker | undefined>
-  >();
-  private readonly annualCalibrationMarkerFirstAppearancesCache = new Map<
+  >;
+  private readonly annualCalibrationMarkerFirstAppearancesCache: BoundedCache<
     string,
     Promise<Map<string, StarMarker>>
-  >();
-  private readonly monthCache = new Map<string, Promise<MaramatakaMonth>>();
-  private readonly yearCache = new Map<string, Promise<MaramatakaYear>>();
-  private readonly yearCoreCache = new Map<string, Promise<MaramatakaYearCore>>();
+  >;
+  private readonly monthCache: BoundedCache<string, Promise<MaramatakaMonth>>;
+  private readonly yearCache: BoundedCache<string, Promise<MaramatakaYear>>;
+  private readonly yearCoreCache: BoundedCache<string, Promise<MaramatakaYearCore>>;
 
   constructor(dependencies: MaramatakaServiceDependencies) {
+    this.matarikiHolidayNewMoonCache = new BoundedCache(
+      512,
+      dependencies.cacheProfile,
+      'matarikiHolidayNewMoon',
+    );
+    this.annualMarkerFirstAppearanceCache = new BoundedCache(
+      512,
+      dependencies.cacheProfile,
+      'annualMarkerFirstAppearance',
+    );
+    this.annualCalibrationMarkerFirstAppearancesCache = new BoundedCache(
+      512,
+      dependencies.cacheProfile,
+      'annualCalibrationMarkerFirstAppearances',
+    );
+    this.monthCache = new BoundedCache(
+      MONTH_CACHE_LIMIT,
+      dependencies.cacheProfile,
+      'month',
+    );
+    this.yearCache = new BoundedCache(
+      YEAR_CACHE_LIMIT,
+      dependencies.cacheProfile,
+      'year',
+    );
+    this.yearCoreCache = new BoundedCache(
+      YEAR_CORE_CACHE_LIMIT,
+      dependencies.cacheProfile,
+      'yearCore',
+    );
     this.astronomyProvider = dependencies.astronomyProvider;
     this.calculateWhiroStartFn =
       dependencies.calculateWhiroStartFn ?? calculateWhiroStart;
@@ -232,7 +270,7 @@ export class MaramatakaService {
       }
     })();
 
-    this.rememberCachedMonth(monthCacheKey, monthPromise);
+    this.monthCache.set(monthCacheKey, monthPromise);
 
     try {
       return await monthPromise;
@@ -240,23 +278,6 @@ export class MaramatakaService {
       this.monthCache.delete(monthCacheKey);
       throw error;
     }
-  }
-
-  private rememberCachedMonth(
-    key: string,
-    monthPromise: Promise<MaramatakaMonth>,
-  ): void {
-    if (
-      !this.monthCache.has(key) &&
-      this.monthCache.size >= MONTH_CACHE_LIMIT
-    ) {
-      const oldestKey = this.monthCache.keys().next().value;
-      if (oldestKey) {
-        this.monthCache.delete(oldestKey);
-      }
-    }
-
-    this.monthCache.set(key, monthPromise);
   }
 
   private createDetailedMonthFromMoonRises(input: {
@@ -345,7 +366,7 @@ export class MaramatakaService {
     const localMonth = Number(requestedLocalDate.slice(5, 7));
     let starYear = localMonth >= 6 ? localYear : localYear - 1;
     const newMoonResults = await Promise.all(
-      [starYear - 1, starYear, starYear + 1, starYear + 2].map((year) =>
+      starYearAnchorYears(starYear).map((year) =>
         this.getOptionalNewMoons(year),
       ),
     );
@@ -470,7 +491,7 @@ export class MaramatakaService {
       };
     })();
 
-    this.rememberCachedYear(yearCacheKey, yearPromise);
+    this.yearCache.set(yearCacheKey, yearPromise);
 
     try {
       return await yearPromise;
@@ -498,7 +519,7 @@ export class MaramatakaService {
       newMoons,
       newMoonDiagnostics,
     );
-    this.rememberCachedYearCore(yearCoreCacheKey, yearCorePromise);
+    this.yearCoreCache.set(yearCoreCacheKey, yearCorePromise);
 
     try {
       return await yearCorePromise;
@@ -516,7 +537,7 @@ export class MaramatakaService {
   ): Promise<MaramatakaYearCore> {
     const diagnostics: MaramatakaYearDiagnostic[] = [...newMoonDiagnostics];
     const fullMoonResults = await Promise.all(
-      [starYear - 1, starYear, starYear + 1, starYear + 2].map((year) =>
+      starYearAnchorYears(starYear).map((year) =>
         this.getOptionalFullMoons(year),
       ),
     );
@@ -697,23 +718,6 @@ export class MaramatakaService {
     );
   }
 
-  private rememberCachedYearCore(
-    key: string,
-    yearCorePromise: Promise<MaramatakaYearCore>,
-  ): void {
-    if (
-      !this.yearCoreCache.has(key) &&
-      this.yearCoreCache.size >= YEAR_CORE_CACHE_LIMIT
-    ) {
-      const oldestKey = this.yearCoreCache.keys().next().value;
-      if (oldestKey) {
-        this.yearCoreCache.delete(oldestKey);
-      }
-    }
-
-    this.yearCoreCache.set(key, yearCorePromise);
-  }
-
   private yearCoreCacheKey(location: Location, starYear: number): string {
     return [
       this.ruleSetFingerprint,
@@ -723,20 +727,6 @@ export class MaramatakaService {
       starYear,
       'core',
     ].join(':');
-  }
-
-  private rememberCachedYear(
-    key: string,
-    yearPromise: Promise<MaramatakaYear>,
-  ): void {
-    if (!this.yearCache.has(key) && this.yearCache.size >= YEAR_CACHE_LIMIT) {
-      const oldestKey = this.yearCache.keys().next().value;
-      if (oldestKey) {
-        this.yearCache.delete(oldestKey);
-      }
-    }
-
-    this.yearCache.set(key, yearPromise);
   }
 
   private yearCacheKey(
@@ -802,6 +792,143 @@ export class MaramatakaService {
           night: context.night,
         }
       : undefined;
+  }
+
+  async getBirthday(
+    location: Location,
+    date: Date,
+    timeKnown: boolean,
+    now = new Date(),
+  ) {
+    const context = await this.getCurrentNightContext(location, date);
+    if (!context) return undefined;
+    const { month, night } = context;
+    if (month.starMonthSequence === undefined) return undefined;
+    const note = this.findStarMonthNote(month.starMonthSequence);
+    if (!note) return undefined;
+    const birthday = await this.nextBirthday(
+      location, now, month.starMonthSequence, night,
+    );
+    // Keep the birth marama's marker even when the celebration moves to Whiro.
+    const marker = this.ruleSetMarkerDefinitions.find((item) =>
+      note.markerIds.includes(item.id),
+    );
+    const interval = birthday.nextBirthday;
+    const sky = marker && interval
+      ? await this.astronomyProvider.getBirthdaySky?.(
+          location, marker, interval.startsAt, interval.endsAt,
+        ).catch((error) => {
+          if (!findAstronomyProviderError(error)) throw error;
+          return null;
+        })
+      : null;
+    return {
+      ruleSet: summarizeRuleSet(this.ruleSet),
+      timezone: location.timezone,
+      timeBasis: timeKnown ? 'birth-time' : 'local-midnight',
+      mata: night.mata.name,
+      marama: note.name,
+      birthMarker: marker ? {
+        name: marker.name,
+        englishName: marker.englishName,
+        type: marker.type,
+      } : null,
+      birthdaySky: sky ?? null,
+      startsAt: night.startsAt,
+      endsAt: night.endsAt,
+      moon: timeKnown
+        ? await this.birthMoonPosition(location, night.startsAt, date)
+        : null,
+      ...birthday,
+    };
+  }
+
+  private async nextBirthday(
+    location: Location,
+    now: Date,
+    sequence: number,
+    birth: MaramatakaNight,
+  ) {
+    const year = Number(
+      this.formatIsoDateForLocation(now, location).slice(0, 4),
+    );
+    // Ruhanui follows Pipiri, so it cannot carry over from December.
+    const isRuhanui = sequence === 0;
+    let ruhanuiAbsentThisYear = false;
+    const firstYear = isRuhanui ? year : year - 1;
+    // Bound provider work if no future leap month can be resolved.
+    const lastYear = year + (isRuhanui ? 19 : 1);
+    for (let y = firstYear; y <= lastYear; y++) {
+      const anchors = await Promise.all(
+        starYearAnchorYears(y).map((value) =>
+          this.astronomyProvider.getNewMoons(value),
+        ),
+      );
+      const moons = anchors.flat();
+      moons.sort((a, b) => a.occursAt.getTime() - b.occursAt.getTime());
+      const plan = await this.createStarYearPlan(y, moons, location);
+      if (!plan.maramaPlans.length) {
+        throw new AstronomyProviderError(
+          'calendar',
+          'data-unavailable',
+          'Missing year plan',
+        );
+      }
+      const candidates = plan.maramaPlans.filter(
+        (candidate) => candidate.starMonthSequence === sequence,
+      );
+      if (isRuhanui && y === year) ruhanuiAbsentThisYear = !candidates.length;
+      for (const candidate of candidates) {
+        const month = await this.getMonth(location, candidate.newMoon.occursAt);
+        // Only a missing trailing mata moves to Whiro. An elapsed mata stays elapsed.
+        const exact = month.nights.find(
+          (night) => night.mata.name === birth.mata.name,
+        );
+        let match = exact;
+        if (!match && candidate.nextNewMoon) {
+          const following = await this.getMonth(location, candidate.nextNewMoon.occursAt);
+          match = following.nights[0];
+        }
+        if (!match || match.startsAt <= birth.startsAt || match.endsAt <= now) continue;
+        return {
+          ruhanuiAbsentThisYear,
+          nextRuhanuiStartsAt: ruhanuiAbsentThisYear ? month.whiroStartsAt : null,
+          nextBirthday: {
+            startsAt: match.startsAt,
+            endsAt: match.endsAt,
+            isCurrent: match.startsAt <= now,
+            observedOnWhiro: !exact,
+          },
+        };
+      }
+    }
+    return { ruhanuiAbsentThisYear, nextRuhanuiStartsAt: null, nextBirthday: null };
+  }
+
+  private async birthMoonPosition(location: Location, start: Date, date: Date) {
+    // A birth before today's moonrise belongs to an earlier rise/set pair.
+    const riseDate = this.formatIsoDateForLocation(start, location);
+    try {
+      const { risesAt, setsAt } = await this.astronomyProvider.getMoonRiseSet(
+        riseDate,
+        location,
+      );
+      const elapsed = date.getTime() - risesAt.getTime();
+      const duration = setsAt.getTime() - risesAt.getTime();
+      if (elapsed < 0 || duration <= 0) return null;
+      return {
+        risesAt,
+        setsAt,
+        elapsedSeconds: Math.floor(elapsed / 1000),
+        aboveHorizon: date < setsAt,
+        progressPercent: date < setsAt ? (elapsed / duration) * 100 : null,
+      };
+    } catch (error) {
+      if (findAstronomyProviderError(error)?.code === 'data-unavailable') {
+        return null;
+      }
+      throw error;
+    }
   }
 
   async getCycleDetails(
@@ -1857,8 +1984,9 @@ export class MaramatakaService {
       this.ruleSet.matarikiHoliday?.monthSelection ?? 'year-start-or-ruhanui',
       yearStart.occursAt.toISOString(),
     ].join(':');
+    const cached = this.matarikiHolidayNewMoonCache.get(cacheKey);
     if (this.matarikiHolidayNewMoonCache.has(cacheKey)) {
-      return this.matarikiHolidayNewMoonCache.get(cacheKey);
+      return cached;
     }
 
     let holidayNewMoon: NewMoon | undefined;

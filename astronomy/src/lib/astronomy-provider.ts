@@ -204,7 +204,25 @@ export interface StarMarkerDefinition {
   dawnRising?: StarMarkerDawnRisingConfig;
 }
 
+export interface BirthdaySky {
+  waxing: boolean;
+  phase: string;
+  fractionIlluminated: number;
+  rise: {
+    risesAt: Date;
+    direction: string;
+    azimuthDegrees: number;
+    light: 'daylight' | 'twilight' | 'night';
+  } | null;
+}
+
 export interface AstronomyProvider {
+  getBirthdaySky?(
+    location: Location,
+    marker: StarMarkerDefinition,
+    start: Date,
+    end: Date,
+  ): Promise<BirthdaySky | undefined>;
   getMoonPhases(year: number): Promise<MoonPhase[]>;
   getNewMoons(year: number): Promise<NewMoon[]>;
   getFullMoons(year: number): Promise<FullMoon[]>;

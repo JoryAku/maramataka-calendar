@@ -31,6 +31,20 @@ summary carries the source id/name/version, `mataVersion`, metadata schema
 version, and stable rule-set fingerprint so clients can explain which rule
 inputs produced a date without needing the full registered rule set.
 
+## Birthday sky
+
+`POST /api/maramataka/birthday` accepts a local `date`, preset `location`
+and optional `time` (HH:mm). The standalone page is at `/birthday/`.
+Birth details stay in the request body. The response uses `no-store`.
+
+`birthdaySky` gives Moon phase and illumination at the opening moonrise.
+`rise` is the birth marama marker's first upward crossing of the apparent
+horizon within the birthday interval at the birthplace. Azimuth is in degrees
+clockwise from north. A null rise means no crossing. A null sky means unavailable.
+`rise.light` uses the apparent altitude of the Sun’s centre at the crossing:
+`daylight` at or above 0°, `night` at or below −18°, and `twilight` in between.
+This describes sky brightness, not guaranteed visibility.
+
 ## Error Shape
 
 The API uses a global exception filter. Error responses use this shape:

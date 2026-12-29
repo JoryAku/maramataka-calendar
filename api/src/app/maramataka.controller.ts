@@ -1,5 +1,8 @@
 import {
   BadRequestException,
+  Body,
+  HttpCode,
+  Post,
   Controller,
   Get,
   Header,
@@ -9,6 +12,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -21,7 +25,12 @@ import {
   MaramatakaService,
   MaramatakaYear,
 } from '@maramataka-calendar/maramataka-domain';
-import { DateLocationQueryDto, YearQueryDto } from './api-query.dto';
+import {
+  BirthdayInput,
+  DateLocationQueryDto,
+  parseBirthday,
+  YearQueryDto,
+} from './api-query.dto';
 import {
   DawnSkyResponseDto,
   MaramatakaPageResponseDto,
@@ -32,6 +41,7 @@ import {
 } from './maramataka-response.dto';
 import {
   dawnSkySchema,
+  birthdaySchema,
   maramatakaPageResponseSchema,
   maramatakaYearResponseSchema,
   starMarkerSchema,
@@ -53,6 +63,35 @@ export class MaramatakaController {
   private readonly logger = new Logger(MaramatakaController.name);
 
   constructor(private readonly maramatakaService: MaramatakaService) {}
+
+  @Post('birthday')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Find birth mata and marama in local time' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['date', 'location'],
+      properties: {
+        date: { type: 'string', format: 'date' },
+        location: { type: 'string', example: 'wellington' },
+        time: { type: 'string', example: '08:30' },
+      },
+    },
+  })
+  @ApiOkResponse({ schema: birthdaySchema })
+  async getBirthday(@Body() body: BirthdayInput) {
+    const { date, location, timeKnown } = parseBirthday(body);
+    const result = await this.handleAstronomyErrors(
+      'maramataka.birthday',
+      () => this.maramatakaService.getBirthday(location, date, timeKnown),
+      {},
+    );
+    if (!result) {
+      throw new ServiceUnavailableException('Birth calendar data unavailable');
+    }
+    return result;
+  }
 
   @Get('page')
   @Header('Cache-Control', MARAMATAKA_CACHE_CONTROL)

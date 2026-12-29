@@ -1364,7 +1364,7 @@ describe('MaramatakaPage', () => {
     fixture.detectChanges();
 
     flushInitialRequests().flush(
-      locationsFixture().map(({ timezone, ...location }) => location),
+      locationsFixture().map(({ id, name, rohe }) => ({ id, name, rohe })),
     );
     flushSuccessfulMaramatakaRequests(flushMaramatakaRequests());
 

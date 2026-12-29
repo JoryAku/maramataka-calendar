@@ -2,6 +2,7 @@ import { INestApplication, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import {
   createCacheFingerprint,
   RAW_ASTRONOMY_CACHE_METADATA,
@@ -18,9 +19,12 @@ import {
   Request,
   RequestHandler,
   Response,
+  static as serveStatic,
   urlencoded,
 } from 'express';
 import { AppModule } from './app/app.module';
+import { configureTrustProxy } from './app/trust-proxy';
+import { birthdayAccess, birthdayOnly } from './app/birthday-profile';
 import { ApiExceptionFilter } from './app/api-exception.filter';
 import { ACTIVE_MARAMATAKA_RULE_SET } from './app/maramataka.service-provider';
 
@@ -31,10 +35,22 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
   const globalPrefix = 'api';
 
-  configureTrustProxy(app.getHttpAdapter().getInstance());
+  configureTrustProxy(app.getHttpAdapter().getInstance(), process.env.TRUST_PROXY);
   configureSecurityHeaders(app.getHttpAdapter().getInstance());
   configureRequestLogging(app.getHttpAdapter().getInstance());
+  if (birthdayOnly) app.use(birthdayAccess());
   configureRequestLimits(app.getHttpAdapter().getInstance());
+  app.use(
+    '/birthday',
+    serveStatic(join(__dirname, 'assets', 'birthday'), {
+      setHeaders(response) {
+        response.setHeader(
+          'Content-Security-Policy',
+          "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        );
+      },
+    }),
+  );
   app.enableCors({
     origin: getAllowedCorsOrigins(),
     methods: ['GET'],
@@ -45,15 +61,19 @@ async function bootstrap() {
   app.enableShutdownHooks();
   app.useGlobalFilters(new ApiExceptionFilter());
   app.setGlobalPrefix(globalPrefix);
-  configureOpenApi(app, globalPrefix);
+  if (!birthdayOnly) configureOpenApi(app, globalPrefix);
 
   const port = Number(process.env.PORT ?? 3000);
-  await app.listen(port);
+  if (birthdayOnly && process.env.BIRTHDAY_HOST) {
+    await app.listen(port, process.env.BIRTHDAY_HOST);
+  } else {
+    await app.listen(port);
+  }
 
   logCacheFingerprints();
 
   Logger.log(
-    `API listening on port ${port} with global prefix /${globalPrefix}`,
+    `API listening on port ${app.getHttpServer().address().port} with global prefix /${globalPrefix}`,
     'Bootstrap',
   );
 }
@@ -136,18 +156,8 @@ function createCacheMetadataSummary() {
   };
 }
 
-function configureTrustProxy(server: {
-  disable: (setting: string) => void;
-  set: (setting: string, value: unknown) => void;
-}): void {
-  server.disable('x-powered-by');
-
-  if (process.env.TRUST_PROXY) {
-    server.set('trust proxy', process.env.TRUST_PROXY);
-  }
-}
-
 function configureSecurityHeaders(server: {
+  disable: (setting: string) => void;
   use: (
     middleware: (
       request: Request,
@@ -156,6 +166,7 @@ function configureSecurityHeaders(server: {
     ) => void,
   ) => void;
 }): void {
+  server.disable('x-powered-by');
   server.use((_request: Request, response: Response, next: NextFunction) => {
     response.setHeader(
       'Content-Security-Policy',

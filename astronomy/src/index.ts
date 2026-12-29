@@ -1,3 +1,4 @@
+export * from './lib/bounded-cache';
 export * from './lib/astronomy-provider';
 export * from './lib/astronomy-provider-error';
 export * from './lib/astronomy-engine-provider';

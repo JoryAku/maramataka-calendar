@@ -16,31 +16,67 @@ import {
   StarMarkerNightInvisibilityPeriod,
   StarMarkerWindowAppearance,
 } from './astronomy-provider';
+import { BoundedCache, CacheProfile } from './bounded-cache';
 
 const STAR_DAWN_SAMPLING_CACHE_VERSION = 'dawn-window-first-appearance-v1';
 const STAR_NIGHT_INVISIBILITY_CACHE_VERSION = 'night-invisibility-v1';
 
 export class CachedAstronomyProvider implements AstronomyProvider {
-  private moonPhaseCache = new Map<number, Promise<MoonPhase[]>>();
-  private newMoonCache = new Map<number, Promise<NewMoon[]>>();
-  private fullMoonCache = new Map<number, Promise<FullMoon[]>>();
-  private moonRiseCache = new Map<string, Promise<MoonRise>>();
-  private moonRiseSetCache = new Map<string, Promise<MoonRiseSet>>();
-  private moonTransitCache = new Map<string, Promise<MoonTransit>>();
-  private moonDetailsCache = new Map<string, Promise<MoonDetails>>();
-  private dawnSkyCache = new Map<string, Promise<DawnSky>>();
-  private sunriseExtremesCache = new Map<string, Promise<DawnSunriseExtremes>>();
-  private starFirstAppearanceCache = new Map<string, Promise<StarMarker[]>>();
-  private starFirstAppearanceWindowCache = new Map<
+  private readonly moonPhaseCache: BoundedCache<number, Promise<MoonPhase[]>>;
+  private readonly newMoonCache: BoundedCache<number, Promise<NewMoon[]>>;
+  private readonly fullMoonCache: BoundedCache<number, Promise<FullMoon[]>>;
+  private readonly moonRiseCache: BoundedCache<string, Promise<MoonRise>>;
+  private readonly moonRiseSetCache: BoundedCache<string, Promise<MoonRiseSet>>;
+  private readonly moonTransitCache: BoundedCache<string, Promise<MoonTransit>>;
+  private readonly moonDetailsCache: BoundedCache<string, Promise<MoonDetails>>;
+  private readonly dawnSkyCache: BoundedCache<string, Promise<DawnSky>>;
+  private readonly sunriseExtremesCache: BoundedCache<
+    string,
+    Promise<DawnSunriseExtremes>
+  >;
+  private readonly starFirstAppearanceCache: BoundedCache<
+    string,
+    Promise<StarMarker[]>
+  >;
+  private readonly starFirstAppearanceWindowCache: BoundedCache<
     string,
     Promise<StarMarkerWindowAppearance[]>
-  >();
-  private starNightInvisibilityCache = new Map<
+  >;
+  private readonly starNightInvisibilityCache: BoundedCache<
     string,
     Promise<StarMarkerNightInvisibilityPeriod[]>
-  >();
+  >;
 
-  constructor(private readonly provider: AstronomyProvider) {}
+  constructor(private readonly provider: AstronomyProvider, profile?: CacheProfile) {
+    this.moonPhaseCache = new BoundedCache(256, profile, 'moonPhase');
+    this.newMoonCache = new BoundedCache(256, profile, 'newMoon');
+    this.fullMoonCache = new BoundedCache(256, profile, 'fullMoon');
+    this.moonRiseCache = new BoundedCache(4096, profile, 'moonRise');
+    this.moonRiseSetCache = new BoundedCache(256, profile, 'moonRiseSet');
+    this.moonTransitCache = new BoundedCache(256, profile, 'moonTransit');
+    this.moonDetailsCache = new BoundedCache(256, profile, 'moonDetails');
+    this.dawnSkyCache = new BoundedCache(256, profile, 'dawnSky');
+    this.sunriseExtremesCache = new BoundedCache(
+      256,
+      profile,
+      'sunriseExtremes',
+    );
+    this.starFirstAppearanceCache = new BoundedCache(
+      256,
+      profile,
+      'starFirstAppearance',
+    );
+    this.starFirstAppearanceWindowCache = new BoundedCache(
+      256,
+      profile,
+      'starFirstAppearanceWindow',
+    );
+    this.starNightInvisibilityCache = new BoundedCache(
+      256,
+      profile,
+      'starNightInvisibility',
+    );
+  }
 
   async getMoonPhases(year: number): Promise<MoonPhase[]> {
     const cachedRequest = this.moonPhaseCache.get(year);
@@ -159,6 +195,15 @@ export class CachedAstronomyProvider implements AstronomyProvider {
 
     this.moonDetailsCache.set(key, request);
     return request;
+  }
+
+  async getBirthdaySky(
+    location: Location,
+    marker: StarMarkerDefinition,
+    start: Date,
+    end: Date,
+  ) {
+    return this.provider.getBirthdaySky?.(location, marker, start, end);
   }
 
   async getStarMarkers(

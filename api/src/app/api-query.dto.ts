@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
   Location,
+  formatIsoDateInTimezone,
   parseLocalDateTimeInTimezone,
   validateIanaTimezone,
 } from '@maramataka-calendar/astronomy';
@@ -39,6 +40,42 @@ export class DateLocationQueryDto {
       : parseLocalDateForTimezone(dateParts, location.timezone);
 
     return { date, location };
+  }
+}
+
+export interface BirthdayInput {
+  date: string;
+  location: string;
+  time?: string;
+}
+
+export function parseBirthday(input: BirthdayInput) {
+  if (typeof input?.date !== 'string' || typeof input.location !== 'string') {
+    throw new BadRequestException('Birth date and location are required');
+  }
+  const parts = parseDateParts(input.date);
+  const location = parseNamedLocation(input.location);
+  const timeKnown = input.time !== undefined;
+  const time = timeKnown ? input.time : '00:00';
+  if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    throw new BadRequestException('Use HH:mm for the local birth time');
+  }
+  const [hour, minute] = time.split(':').map(Number);
+  try {
+    const date = parseLocalDateTimeInTimezone(
+      { ...parts, hour, minute, second: 0 },
+      location.timezone,
+    );
+    const now = new Date();
+    if (
+      input.date > formatIsoDateInTimezone(now, location.timezone) ||
+      (timeKnown && date > now)
+    ) {
+      throw new Error('Future birth');
+    }
+    return { date, location, timeKnown };
+  } catch {
+    throw new BadRequestException('Invalid local birth date or time');
   }
 }
 

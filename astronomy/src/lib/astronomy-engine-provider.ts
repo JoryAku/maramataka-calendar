@@ -1,5 +1,6 @@
 import {
   AstronomyProvider,
+  BirthdaySky,
   DawnMoon,
   DawnSky,
   DawnSunriseExtremePoint,
@@ -357,6 +358,63 @@ export class AstronomyEngineProvider implements AstronomyProvider {
         transit,
         source: ASTRONOMY_ENGINE_SOURCE,
       };
+    });
+  }
+
+  async getBirthdaySky(
+    location: Location,
+    marker: StarMarkerDefinition,
+    start: Date,
+    end: Date,
+  ): Promise<BirthdaySky> {
+    return this.calculate('birthday sky', async (engine) => {
+      const observer = this.observer(engine, location);
+      const position = (ms: number) => {
+        const time = new Date(ms);
+        const { ra, dec } = this.markerCoordinates(marker, engine, observer, time);
+        return engine.Horizon(time, observer, ra, dec, 'normal');
+      };
+      const angle = engine.MoonPhase(start);
+      const sky = {
+        waxing: angle < 180,
+        phase: this.phaseNameFromAngle(angle),
+        fractionIlluminated: this.roundTo(
+          engine.Illumination(engine.Body.Moon, start).phase_fraction, 4,
+        ),
+      };
+      // Bracket the first upward horizon crossing, then refine to one second.
+      // A marker already above the horizon at moonrise has not just risen.
+      const step = 5 * MS_PER_MINUTE;
+      let left = start.getTime() - 1;
+      let below = position(left).altitude < 0;
+      while (left < end.getTime() - 1) {
+        let right = Math.min(left + step, end.getTime() - 1);
+        const nextBelow = position(right).altitude < 0;
+        if (below && !nextBelow) {
+          while (right - left > 1000) {
+            const middle = Math.floor((left + right) / 2);
+            if (position(middle).altitude < 0) left = middle;
+            else right = middle;
+          }
+          const { azimuth } = position(right);
+          const risesAt = new Date(right);
+          const sun = this.sunAltitude(risesAt, engine, observer);
+          return {
+            ...sky,
+            rise: {
+              risesAt,
+              light: sun >= 0 ? 'daylight'
+                : sun <= ASTRONOMICAL_NIGHT_SUN_ALTITUDE_DEGREES ? 'night'
+                : 'twilight',
+              direction: this.directionFromAzimuth(azimuth),
+              azimuthDegrees: this.roundTo(azimuth, 1),
+            },
+          };
+        }
+        left = right;
+        below = nextBelow;
+      }
+      return { ...sky, rise: null };
     });
   }
 
