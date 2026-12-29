@@ -11,8 +11,8 @@ async function startServer(t, profile = 'birthday', env = {}) {
   const child = fork('dist/api/main.js', [], {
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     env: {
-      ...env,
       NODE_ENV: 'production',
+      ...env,
       MARAMATAKA_PROFILE: profile,
       MARAMATAKA_ASTRONOMY_CACHE_PATH: join(dir, 'cache.json'),
       BIRTHDAY_HOST: '127.0.0.1',
@@ -50,6 +50,15 @@ async function startServer(t, profile = 'birthday', env = {}) {
   return { dir, child, origin: 'http://127.0.0.1:' + port, logs: () => output };
 }
 
+test('development birthday server does not set HSTS', async (t) => {
+  const { origin } = await startServer(t, 'birthday', {
+    NODE_ENV: 'development',
+  });
+  const page = await fetch(origin + '/birthday/');
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.has('strict-transport-security'), false);
+});
+
 for (const proxy of ['direct', 'loopback']) {
   test(`birthday rate limit uses the configured client boundary: ${proxy}`, async (t) => {
     const { origin, logs } = await startServer(t, 'birthday', {
@@ -73,6 +82,10 @@ for (const proxy of ['direct', 'loopback']) {
     assert.equal((await submit('192.0.2.1')).status, 400);
     const limited = await submit('192.0.2.3, 192.0.2.1');
     assert.equal(limited.status, 429);
+    assert.equal(
+      limited.headers.get('strict-transport-security'),
+      'max-age=31536000',
+    );
     const retry = Number(limited.headers.get('retry-after'));
     assert.ok(retry >= 1 && retry <= 60);
     assert.equal(limited.headers.get('cache-control'), 'no-store');
@@ -100,6 +113,7 @@ test('full calendar API keeps birthday lookups off disk', async (t) => {
     }),
   });
   assert.equal(response.status, 200);
+  assert.equal(response.headers.has('strict-transport-security'), false);
   assert.ok((await response.json()).nextBirthday);
   assert.deepEqual(readdirSync(dir), []);
   assert.doesNotMatch(logs(), /private-agent|1990-03-15/);
@@ -122,6 +136,10 @@ test('built birthday server starts with isolated routes and 8× memory caches', 
       body,
     });
     assert.equal(rejected.status, status);
+    assert.equal(
+      rejected.headers.get('strict-transport-security'),
+      'max-age=31536000',
+    );
     assert.equal(rejected.headers.get('cache-control'), 'no-store');
     assert.equal(rejected.headers.get('x-content-type-options'), 'nosniff');
     assert.match(
@@ -140,6 +158,10 @@ test('built birthday server starts with isolated routes and 8× memory caches', 
     /connect-src 'self'/,
   );
   assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(
+    page.headers.get('strict-transport-security'),
+    'max-age=31536000',
+  );
   const invalid = await request('/api/maramataka/birthday?private-marker', {
     method: 'POST',
     headers: {

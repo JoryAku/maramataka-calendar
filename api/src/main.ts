@@ -175,7 +175,13 @@ function configureSecurityHeaders(server: {
   ) => void;
 }): void {
   server.disable('x-powered-by');
+  // Render terminates TLS before forwarding requests to the birthday server.
+  const { NODE_ENV } = process.env;
+  const enforceHttps = birthdayOnly && NODE_ENV === 'production';
   server.use((request: Request, response: Response, next: NextFunction) => {
+    if (enforceHttps) {
+      response.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    }
     if (isBirthdayRequest(request.path)) {
       response.setHeader('Cache-Control', 'no-store');
     }

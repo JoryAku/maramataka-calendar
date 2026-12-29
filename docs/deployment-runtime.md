@@ -21,6 +21,12 @@ astronomy provider run with bounded in-memory caches, cleared on restart.
 In the full API, birthday requests use a separate memory-only service so
 their astronomy lookups never populate the regular calendar's file cache.
 
+With `NODE_ENV=production`, the birthday-only server sends host-only HSTS
+(`Strict-Transport-Security: max-age=31536000`) on every response, including
+errors. Serve it behind an HTTPS endpoint that redirects HTTP to HTTPS.
+Render terminates TLS upstream, so the header does not depend on Express
+trusting forwarded headers. Use a separate hostname for HTTP-only development.
+
 Only the birthday page and assets, GET locations, health checks and
 POST /api/maramataka/birthday are exposed. Other API routes including
 OpenAPI return 404. Each process allows 60 submissions per client IP per
