@@ -32,6 +32,23 @@
     "verify": "env -u NO_COLOR npm exec -- nx run-many -t lint test build --skipNxCache --outputStyle=static && npm run test:birthday-startup && git diff --check",
     "ci": "MARAMATAKA_ASTRONOMY_MODE=stub env -u NO_COLOR nx run-many -t lint test build e2e && npm run test:birthday-startup"
   },
+  "overrides": {
+    "@angular/build": {
+      "beasties": "0.5.7"
+    },
+    "node-gyp": {
+      "tar": "8.2.3"
+    },
+    "nx": {
+      "undici": "7.30.1"
+    },
+    "pacote": {
+      "tar": "8.2.3"
+    },
+    "svgo": {
+      "css-select": "7.0.0"
+    }
+  },
   "private": true,
   "engines": {
     "node": "^22.24.0",
