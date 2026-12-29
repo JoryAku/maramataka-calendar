@@ -29,8 +29,11 @@ trusting forwarded headers. Use a separate hostname for HTTP-only development.
 
 Only the birthday page and assets, GET locations, health checks and
 POST /api/maramataka/birthday are exposed. Other API routes including
-OpenAPI return 404. Each process allows 60 submissions per client IP per
-fixed minute by default (`BIRTHDAY_RATE_LIMIT`, positive integer). A 429
+OpenAPI return 404. Each process admits 15 submissions per IP
+(`BIRTHDAY_RATE_LIMIT`) and 60 total (`BIRTHDAY_GLOBAL_RATE_LIMIT`) per
+fixed minute by default. Both must be positive integers. Invalid submissions
+count, but requests rejected by either quota do not consume more slots.
+Counters reset together on the next window or process restart. A 429
 includes Retry-After in seconds. Shared Wi-Fi may count as one IP. Behind
 a proxy, prefer trusted proxy addresses or subnets for `TRUST_PROXY`.
 Use `TRUST_PROXY=1` only if every request passes through exactly one trusted
@@ -41,12 +44,33 @@ share the proxy's quota. Use an upstream limiter for a shared quota across repli
 On Render, do not infer a hop count from the public hostname. Confirm which
 proxies append or replace X-Forwarded-For and which routes reach the origin
 before setting TRUST_PROXY. Leave it unset until those boundaries are known.
-In an isolated preview, set BIRTHDAY_RATE_LIMIT=2 and submit two synthetic
+For the public free Render web service only, leave TRUST_PROXY unset.
+Opt into `BIRTHDAY_RENDER_EDGE=true` only behind Render's managed ingress,
+with no alternate path to the origin. This uses CF-Connecting-IP for the
+birthday limiter only, requiring a valid IP, CF-Ray and a match three
+addresses from the right of X-Forwarded-For. These consistency checks do
+not authenticate the origin. Missing or inconsistent metadata shares one
+fallback quota. Recheck before changing hosting, plan or proxy topology.
+
+In an isolated preview, set BIRTHDAY_RATE_LIMIT=2 and
+BIRTHDAY_GLOBAL_RATE_LIMIT=3 with edge mode enabled. Submit two synthetic
 lookups from one network. A third should return 429 with Retry-After, while
-a separate network should still get a result. Check again after the window
+a second IP should get one result then a 429. Check again after the window
 resets. Do not run this quota test on a shared live demo or log raw IPs.
 The local startup suite tests direct connections and a trusted loopback proxy;
 it cannot establish the hosted proxy chain.
+
+In an isolated Render Oregon test with edge mode off, proxy trust unset and
+a limit of two, two IPv4 lookups succeeded, then both IPv4 and IPv6 requests
+received 429. Treat that configuration as a shared quota. Later testing showed
+both local address families reached the edge as IPv4; use independent networks
+to check isolation. The observed chain contained three addresses, but a single
+deployment does not establish a stable or trusted hop count.
+
+With edge mode enabled and limits of 2/3, the local client received
+200/200/429. A second client using Render egress via the public HTTPS URL
+then received 200/429 within the same window. Locations and readiness
+remained available. This verifies quota behavior, not proxy authentication.
 
 Before making the birthday service public:
 

@@ -51,6 +51,7 @@ if (process.argv[2] === 'worker') {
       MARAMATAKA_PROFILE: 'birthday',
       NODE_ENV: 'production',
       BIRTHDAY_RATE_LIMIT: String(total + 100),
+      BIRTHDAY_GLOBAL_RATE_LIMIT: String(total + 100),
       MARAMATAKA_ASTRONOMY_MODE: 'engine',
       MARAMATAKA_ASTRONOMY_CACHE_PATH: path.join(dir, 'cache.json'),
     },
@@ -72,7 +73,9 @@ if (process.argv[2] === 'worker') {
     });
   });
   async function stats(collect = false) {
-    const reply = once(child, 'message', { signal: AbortSignal.timeout(15000) });
+    const reply = once(child, 'message', {
+      signal: AbortSignal.timeout(15000),
+    });
     child.send(collect);
     return (await reply)[0];
   }
@@ -138,11 +141,17 @@ if (process.argv[2] === 'worker') {
       if (all.length < 86) console.log(label, summary(times));
       if (label !== 'warm') all.push(...times);
       const before = await stats();
-      assert(before.peakMiB < memoryLimitMiB, 'Server reached 512 MiB peak RSS');
+      assert(
+        before.peakMiB < memoryLimitMiB,
+        'Server reached 512 MiB peak RSS',
+      );
       if (all.length % 1000 === 0 || all.length === total) {
         const elapsedSeconds = +((performance.now() - start) / 1000).toFixed(2);
         const after = await stats(true);
-        assert(after.peakMiB < memoryLimitMiB, 'Server reached 512 MiB peak RSS');
+        assert(
+          after.peakMiB < memoryLimitMiB,
+          'Server reached 512 MiB peak RSS',
+        );
         const caches = await stats('birthday-cache-stats');
         console.log(
           JSON.stringify({
