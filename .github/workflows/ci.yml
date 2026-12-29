@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - verify/birthday-fe3c1d8
   pull_request:
     branches:
       - main
