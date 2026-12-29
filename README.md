@@ -12,12 +12,12 @@ inputs.
 
 ## Requirements
 
-Use Node.js 20.19.0 or newer in the Node 20 line. Node 22.12.0 or newer is also supported.
+Use the Node.js 22 release pinned in `.nvmrc` for development and CI.
 
 If you use `nvm`:
 
 ```sh
-nvm use
+nvm install
 ```
 
 The common npm scripts run a Node.js version preflight. If you see an

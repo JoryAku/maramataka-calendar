@@ -199,7 +199,8 @@ astronomy-backed check and returns `503` when provider data is unavailable.
 
 ## Required Environment
 
-Use Node.js 20.19.0 or newer in the Node 20 line, or Node.js 22.12.0 or newer.
+Use the Node.js 22 release pinned in `.nvmrc`. On Render, leave
+`NODE_VERSION` unset or match that pin; the environment variable takes precedence.
 
 Production should set:
 
