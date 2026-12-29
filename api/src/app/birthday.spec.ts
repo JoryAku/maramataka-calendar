@@ -1,5 +1,6 @@
 import {
   AstronomyEngineProvider,
+  AstronomyProviderError,
   CachedAstronomyProvider,
 } from '@maramataka-calendar/astronomy';
 import {
@@ -8,9 +9,40 @@ import {
 } from '@maramataka-calendar/maramataka-domain';
 import { parseBirthday } from './api-query.dto';
 import { MaramatakaController } from './maramataka.controller';
+import { Logger } from '@nestjs/common';
 
 describe('birthday lookup', () => {
   const birth = { date: '1990-03-15', location: 'wellington' };
+
+  it('omits private provider messages and stacks from birthday errors', async () => {
+    const service = new MaramatakaService({
+      astronomyProvider: new AstronomyEngineProvider(),
+      ruleSet: DEFAULT_MARAMATAKA_RULE_SET,
+    });
+    const error = new AstronomyProviderError(
+      'astronomy-engine',
+      'request-failed',
+      'private-date',
+    );
+    error.stack = 'private-stack';
+    const log = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    try {
+      const controller = new MaramatakaController(service, {
+        getBirthday: jest.fn().mockRejectedValue(error),
+      });
+      await expect(controller.getBirthday(birth)).rejects.toMatchObject({
+        response: { message: 'Astronomy data is currently unavailable' },
+      });
+      expect(log).toHaveBeenCalled();
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(
+        /private-date|private-stack/,
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
 
   it.each([
     ['2026-01-01', 'daylight'],
@@ -137,7 +169,7 @@ describe('birthday lookup', () => {
       ),
       ruleSet: DEFAULT_MARAMATAKA_RULE_SET,
     });
-    const controller = new MaramatakaController(service);
+    const controller = new MaramatakaController(service, service);
     const lookup = jest.spyOn(service, 'getBirthday');
     const original = MaramatakaService.prototype.getBirthday.bind(service);
     lookup.mockImplementation((location, date, known) =>

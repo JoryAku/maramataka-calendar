@@ -6,18 +6,24 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
 
-async function startServer(t) {
+async function startServer(t, profile = 'birthday') {
   const dir = mkdtempSync(join(tmpdir(), 'birthday-startup-'));
   const child = fork('dist/api/main.js', [], {
-    stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     env: {
       NODE_ENV: 'production',
-      MARAMATAKA_PROFILE: 'birthday',
+      MARAMATAKA_PROFILE: profile,
       MARAMATAKA_ASTRONOMY_CACHE_PATH: join(dir, 'cache.json'),
       BIRTHDAY_HOST: '127.0.0.1',
       PORT: '0',
     },
   });
+  let output = '';
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on('data', (chunk) => {
+      output += chunk;
+    });
+  }
   t.after(async () => {
     if (child.exitCode === null && child.signalCode === null) {
       const stopped = once(child, 'exit');
@@ -40,17 +46,77 @@ async function startServer(t) {
       }
     });
   });
-  return { dir, child, origin: 'http://127.0.0.1:' + port };
+  return { dir, child, origin: 'http://127.0.0.1:' + port, logs: () => output };
 }
 
+test('full calendar API keeps birthday lookups off disk', async (t) => {
+  const { dir, origin, logs } = await startServer(t, '');
+  const response = await fetch(origin + '/api/maramataka/birthday', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'private-agent',
+    },
+    body: JSON.stringify({
+      date: '1990-03-15',
+      time: '08:30',
+      location: 'wellington',
+    }),
+  });
+  assert.equal(response.status, 200);
+  assert.ok((await response.json()).nextBirthday);
+  assert.deepEqual(readdirSync(dir), []);
+  assert.doesNotMatch(logs(), /private-agent|1990-03-15/);
+});
+
 test('built birthday server starts with isolated routes and 8× memory caches', async (t) => {
-  const { dir, child, origin } = await startServer(t);
+  const { dir, child, origin, logs } = await startServer(t);
   const request = (path, options) =>
     fetch(origin + path, {
       signal: AbortSignal.timeout(10000),
       ...options,
     });
+  for (const [body, status] of [
+    ['{"private-date":', 400],
+    ['private-date'.repeat(200), 413],
+  ]) {
+    const rejected = await request('/api/maramataka/birthday', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    assert.equal(rejected.status, status);
+    assert.equal(rejected.headers.get('cache-control'), 'no-store');
+    assert.equal(rejected.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(
+      rejected.headers.get('content-security-policy'),
+      /default-src 'none'/,
+    );
+    assert.doesNotMatch(await rejected.text(), /private-date/);
+  }
   const page = await request('/');
+  assert.match(
+    page.headers.get('content-security-policy'),
+    /default-src 'none'/,
+  );
+  assert.match(
+    page.headers.get('content-security-policy'),
+    /connect-src 'self'/,
+  );
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  const invalid = await request('/api/maramataka/birthday?private-marker', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'private-agent',
+      'X-Request-Id': 'private-id',
+    },
+    body: JSON.stringify({ date: 'private-date', location: 'wellington' }),
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.headers.get('cache-control'), 'no-store');
+  assert.notEqual(invalid.headers.get('x-request-id'), 'private-id');
+  assert.doesNotMatch(await invalid.text(), /private-marker/);
   assert.equal(new URL(page.url).pathname, '/birthday/');
   const html = await page.text();
   assert.ok(html.includes('<title>Maramataka Birthday Calculator</title>'));
@@ -84,6 +150,11 @@ test('built birthday server starts with isolated routes and 8× memory caches', 
   assert.equal(stats.month.limit, 384);
   assert.ok(stats.moonRise.misses && stats.month.misses);
   assert.deepEqual(readdirSync(dir), []);
+  assert.match(logs(), /HttpRequest/);
+  assert.doesNotMatch(
+    logs(),
+    /private-marker|private-agent|private-id|private-date|remoteAddress|userAgent|1990-03-15/,
+  );
 });
 
 async function download(page, name, filename) {
@@ -99,7 +170,7 @@ for (const [engine, width] of [
   ['webkit', 1280],
 ]) {
   test(
-    engine + ': locations, birthday PNG and single calendar occurrence',
+    engine + ': locations, private text sharing and single calendar occurrence',
     async (t) => {
       const { origin } = await startServer(t);
       const browser = await require('@playwright/test')[engine].launch();
@@ -110,21 +181,13 @@ for (const [engine, width] of [
       });
       page.setDefaultTimeout(10000);
       await page.addInitScript(() => {
-        Object.defineProperties(navigator, {
-          share: {
-            value: async ({ files }) => {
-              window.shared = files[0].type;
-            },
-          },
-          canShare: {
-            value: () => {
-              if (!document.querySelector('#time').value)
-                throw new Error('File share blocked');
-              return true;
-            },
+        Object.defineProperty(navigator, 'share', {
+          value: async ({ text }) => {
+            window.shared = text;
           },
         });
       });
+      await page.clock.install();
       await page.goto(origin + '/birthday/');
       await page.selectOption('#place', 'wellington');
       assert.equal(
@@ -136,59 +199,23 @@ for (const [engine, width] of [
         if (!estimated) {
           await page.click('form summary');
           await page.fill('#time', '08:30');
-          assert.equal(await page.locator('.share-card canvas').count(), 0);
+          assert.equal(await page.locator('article').count(), 0);
         }
         const pending = page.waitForResponse(
           origin + '/api/maramataka/birthday',
         );
         await page.click('form button');
         const { nextBirthday } = await (await pending).json();
-        const open = page.getByRole('button', { name: 'Share birthday card' });
-        await open.click();
-        const dialog = page.getByRole('dialog', { name: 'Birthday card' });
-        await dialog.waitFor();
-        assert.equal(await page.evaluate(() => window.shared), undefined);
-        const label = await page
-          .locator('.share-card canvas')
-          .getAttribute('aria-label');
-        assert.equal(label.includes('Estimated'), estimated);
-        assert.doesNotMatch(label, /1990/);
-        assert.match(label, /^My Maramataka Birthday/);
-        const name = dialog.getByLabel('Name on card');
-        await name.fill('Maia');
-        await name.fill('Māia');
-        assert.match(
-          await dialog.locator('canvas').getAttribute('aria-label'),
-          /^Māia’s Maramataka Birthday/,
-        );
-        const png = await download(
-          page,
-          'Download birthday card',
-          'maramataka-birthday.png',
-        );
-        assert.equal(png.toString('ascii', 1, 4), 'PNG');
-        assert.equal(png.readUInt32BE(16), 1080);
-        assert.equal(png.readUInt32BE(20), 1350);
-        const share = dialog.getByRole('button', {
-          name: 'Share',
-          exact: true,
-        });
-        if (estimated) assert.equal(await share.count(), 0);
-        else {
-          await share.click();
-          assert.equal(await page.evaluate(() => window.shared), 'image/png');
-        }
-        await dialog.getByRole('button', { name: 'Close preview' }).click();
-        await dialog.waitFor({ state: 'hidden' });
-        await open.click();
-        assert.equal(await dialog.locator('canvas').count(), 1);
-        await name.fill('');
-        assert.match(
-          await dialog.locator('canvas').getAttribute('aria-label'),
-          /^My Maramataka Birthday/,
-        );
-        await page.keyboard.press('Escape');
-        await dialog.waitFor({ state: 'hidden' });
+        await page.locator('figure canvas').waitFor();
+        assert.equal(await page.locator('dialog').count(), 0);
+        assert.equal(await page.getByText(/birthday card/i).count(), 0);
+        const include = page.getByLabel('Include birthplace');
+        assert.equal(await include.isChecked(), false);
+        if (estimated) await include.check();
+        await page.getByText('Share as text').click();
+        const shared = await page.evaluate(() => window.shared);
+        assert.match(shared, /Poutūterangi/);
+        assert.doesNotMatch(shared, /1990|Wellington|08:30/);
         const event = await download(
           page,
           'Download calendar event (.ics)',
@@ -203,6 +230,8 @@ for (const [engine, width] of [
         assert.match(ics, /Poutūterangi/);
         assert.doesNotMatch(ics, /RRULE|1990-03-15|19900315/);
         assert.equal(ics.includes('Estimated'), estimated);
+        if (estimated) assert.match(ics, /LOCATION:Wellington/);
+        else assert.doesNotMatch(ics, /LOCATION:|Wellington|Pacific\/Auckland/);
         assert.ok(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth,
@@ -236,6 +265,39 @@ for (const [engine, width] of [
       assert.doesNotMatch(leapText, /this year/i);
       assert.match(leapText, /15 June 2026/);
       assert.match(leapText, /falls on Whiro/);
+      const clear = page.getByText('Clear my details');
+      await clear.click();
+      for (const id of ['#place', '#date', '#time']) {
+        assert.equal(await page.inputValue(id), '');
+      }
+      assert.equal(await page.locator('article').count(), 0);
+      await page.unroute('**/api/maramataka/birthday');
+      await page.selectOption('#place', 'wellington');
+      await page.fill('#date', '1990-03-15');
+      const intercepted = new Promise((resolve) => {
+        page.route('**/api/maramataka/birthday', (route) => resolve(route));
+      });
+      await page.click('form button');
+      const route = await intercepted;
+      const failed = page.waitForEvent(
+        'requestfailed',
+        (req) => req === route.request(),
+      );
+      await clear.click();
+      await route.abort();
+      await failed;
+      assert.equal(await page.locator('article').count(), 0);
+      assert.equal(await page.textContent('#status'), '');
+      assert.equal(await page.isEnabled('form button'), true);
+      await page.clock.fastForward('14:00');
+      await page.selectOption('#place', 'wellington');
+      await page.fill('#date', '1990-03-15');
+      await page.clock.fastForward('14:00');
+      assert.equal(await page.inputValue('#date'), '1990-03-15');
+      await page.clock.fastForward('01:01');
+      assert.equal(await page.inputValue('#date'), '');
+      assert.equal(await page.inputValue('#place'), '');
+      assert.match(await page.textContent('#status'), /15 minutes/);
     },
   );
 }

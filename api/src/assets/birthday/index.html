@@ -28,8 +28,13 @@
           <summary>Birth time (optional)</summary>
           <label>Local time<input type="time" id="time" /></label>
         </details>
+        <p class="privacy">
+          Our server calculates your birthday without saving a personal profile
+          or search history. Your details clear after 15 minutes of inactivity.
+        </p>
         <button disabled>Find my next birthday</button>
       </form>
+      <button id="clear" type="button">Clear my details</button>
       <p id="status" role="status"></p>
       <section aria-label="Birthday results" tabindex="-1"></section>
       <footer>Based on Living by the Stars · 2021–2024</footer>

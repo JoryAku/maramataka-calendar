@@ -15,6 +15,7 @@ import {
 } from '@maramataka-calendar/maramataka-domain';
 import {
   json,
+  ErrorRequestHandler,
   NextFunction,
   Request,
   RequestHandler,
@@ -24,7 +25,11 @@ import {
 } from 'express';
 import { AppModule } from './app/app.module';
 import { configureTrustProxy } from './app/trust-proxy';
-import { birthdayAccess, birthdayOnly } from './app/birthday-profile';
+import {
+  birthdayAccess,
+  birthdayOnly,
+  isBirthdayRequest,
+} from './app/birthday-profile';
 import { ApiExceptionFilter } from './app/api-exception.filter';
 import { ACTIVE_MARAMATAKA_RULE_SET } from './app/maramataka.service-provider';
 
@@ -35,7 +40,10 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
   const globalPrefix = 'api';
 
-  configureTrustProxy(app.getHttpAdapter().getInstance(), process.env.TRUST_PROXY);
+  configureTrustProxy(
+    app.getHttpAdapter().getInstance(),
+    process.env.TRUST_PROXY,
+  );
   configureSecurityHeaders(app.getHttpAdapter().getInstance());
   configureRequestLogging(app.getHttpAdapter().getInstance());
   if (birthdayOnly) app.use(birthdayAccess());
@@ -46,7 +54,7 @@ async function bootstrap() {
       setHeaders(response) {
         response.setHeader(
           'Content-Security-Policy',
-          "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         );
       },
     }),
@@ -167,7 +175,10 @@ function configureSecurityHeaders(server: {
   ) => void;
 }): void {
   server.disable('x-powered-by');
-  server.use((_request: Request, response: Response, next: NextFunction) => {
+  server.use((request: Request, response: Response, next: NextFunction) => {
+    if (isBirthdayRequest(request.path)) {
+      response.setHeader('Cache-Control', 'no-store');
+    }
     response.setHeader(
       'Content-Security-Policy',
       "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -188,12 +199,34 @@ function configureSecurityHeaders(server: {
 }
 
 function configureRequestLimits(server: {
-  use: (middleware: RequestHandler) => void;
+  use: (middleware: RequestHandler | ErrorRequestHandler) => void;
 }): void {
-  const bodyLimit = process.env.REQUEST_BODY_LIMIT ?? DEFAULT_BODY_LIMIT;
+  const bodyLimit =
+    process.env.REQUEST_BODY_LIMIT ??
+    (birthdayOnly ? '2kb' : DEFAULT_BODY_LIMIT);
 
   server.use(json({ limit: bodyLimit }));
   server.use(urlencoded({ extended: false, limit: bodyLimit }));
+  const handleBodyError: ErrorRequestHandler = (
+    error,
+    request,
+    response,
+    next,
+  ) => {
+    if (
+      !isBirthdayRequest(request.path) ||
+      ![400, 413].includes(error.status)
+    ) {
+      return next(error);
+    }
+    const statusCode = error.status;
+    response.status(statusCode).json({
+      statusCode,
+      message:
+        statusCode === 413 ? 'Request too large' : 'Invalid request body',
+    });
+  };
+  server.use(handleBodyError);
 }
 
 function configureRequestLogging(server: {
@@ -209,7 +242,8 @@ function configureRequestLogging(server: {
 
   server.use((request: Request, response: Response, next: NextFunction) => {
     const startedAt = Date.now();
-    const requestId = getRequestId(request);
+    const privateRequest = isBirthdayRequest(request.path);
+    const requestId = privateRequest ? randomUUID() : getRequestId(request);
 
     response.setHeader('X-Request-Id', requestId);
     response.on('finish', () => {
@@ -217,11 +251,15 @@ function configureRequestLogging(server: {
       const context = {
         requestId,
         method: request.method,
-        path: request.originalUrl ?? request.url,
+        ...(privateRequest
+          ? {}
+          : {
+              path: request.originalUrl ?? request.url,
+              remoteAddress: request.ip,
+              userAgent: request.get('user-agent'),
+            }),
         statusCode: response.statusCode,
         durationMs,
-        remoteAddress: request.ip,
-        userAgent: request.get('user-agent'),
       };
       const message = JSON.stringify(context);
 

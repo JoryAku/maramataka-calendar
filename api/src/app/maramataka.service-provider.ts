@@ -25,7 +25,11 @@ import {
   MaramatakaService,
 } from '@maramataka-calendar/maramataka-domain';
 import { join } from 'node:path';
-import { birthdayCacheProfile, birthdayOnly } from './birthday-profile';
+import {
+  BIRTHDAY_SERVICE,
+  birthdayCacheProfile,
+  birthdayOnly,
+} from './birthday-profile';
 
 export const ACTIVE_MARAMATAKA_RULE_SET = DEFAULT_MARAMATAKA_RULE_SET;
 
@@ -368,13 +372,13 @@ export class StubAstronomyProvider implements AstronomyProvider {
   }
 }
 
-const createAstronomyProvider = (): AstronomyProvider => {
+const createAstronomyProvider = (memoryOnly: boolean): AstronomyProvider => {
   const astronomyMode = process.env.MARAMATAKA_ASTRONOMY_MODE?.toLowerCase();
   if (astronomyMode === 'stub') {
     return new StubAstronomyProvider();
   }
 
-  if (birthdayOnly) return new AstronomyEngineProvider();
+  if (memoryOnly) return new AstronomyEngineProvider();
 
   return new PersistentCachedAstronomyProvider(
     new AstronomyEngineProvider(),
@@ -389,19 +393,36 @@ const getAstronomyCachePath = (): string =>
 export const maramatakaServiceProvider: Provider = {
   provide: MaramatakaService,
   useFactory: () => {
-    const cacheProfile = birthdayOnly ? birthdayCacheProfile(process.env) : undefined;
+    const cacheProfile = birthdayOnly
+      ? birthdayCacheProfile(process.env)
+      : undefined;
     if (cacheProfile && process.send) {
       process.on('message', (message) => {
-        if (message === 'birthday-cache-stats') process.send?.(cacheProfile.stats);
+        if (message === 'birthday-cache-stats')
+          process.send?.(cacheProfile.stats);
       });
     }
     return new MaramatakaService({
       cacheProfile,
       astronomyProvider: new CachedAstronomyProvider(
-        createAstronomyProvider(),
+        createAstronomyProvider(birthdayOnly),
         cacheProfile,
       ),
       ruleSet: ACTIVE_MARAMATAKA_RULE_SET,
     });
   },
 };
+
+// Never pass birth-derived dates and locations through the calendar's disk cache.
+export const birthdayServiceProvider: Provider = birthdayOnly
+  ? { provide: BIRTHDAY_SERVICE, useExisting: MaramatakaService }
+  : {
+      provide: BIRTHDAY_SERVICE,
+      useFactory: () =>
+        new MaramatakaService({
+          astronomyProvider: new CachedAstronomyProvider(
+            createAstronomyProvider(true),
+          ),
+          ruleSet: ACTIVE_MARAMATAKA_RULE_SET,
+        }),
+    };

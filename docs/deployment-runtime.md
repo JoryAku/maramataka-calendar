@@ -18,6 +18,8 @@ Open http://127.0.0.1:3100/ locally. The start script sets
 binding and use the platform's port. No Angular server, cross-origin setup,
 database or writable astronomy volume is needed. The same rules and live
 astronomy provider run with bounded in-memory caches, cleared on restart.
+In the full API, birthday requests use a separate memory-only service so
+their astronomy lookups never populate the regular calendar's file cache.
 
 Only the birthday page and assets, GET locations, health checks and
 POST /api/maramataka/birthday are exposed. Other API routes including
@@ -31,12 +33,27 @@ unset for direct connections. Without proxy trust, all proxied clients may
 share the proxy's quota. Use an upstream
 limiter for a shared quota across replicas.
 
+Before making the birthday service public:
+
+- Require HTTPS. Deploy only a reviewed commit that passed CI; restrict GitHub
+  and host access to maintainers with MFA and the minimum repository permissions.
+- Verify proxy IP handling and test the expected shared Wi-Fi audience. Keep
+  IPs in memory for rate limiting only. Check host and proxy log access,
+  redaction and retention separately; never enable request body capture,
+  session replay or analytics on the form.
+- Keep birth inputs in the POST body, not URLs. The app does not persist
+  submissions. Details clear on page exit and after 15 minutes without input,
+  with an expiry check when a background tab resumes. Clearing the form
+  cancels the browser request but cannot undo
+  processing already started, saved calendar files or shared text. Calendar
+  downloads omit location and timezone unless the user opts in.
+
 For local verification install the Playwright browsers once with
 `npm exec -- playwright install chromium webkit`. These are not needed on the host.
 After building, run `npm run test:birthday-startup` to check the production
 entry point, assets, restricted routes, live lookup and default 8× cache
 limits on an ephemeral loopback port. Chromium and WebKit also check location
-loading, PNG sharing and fallback, and calendar downloads for both estimated
+loading, text sharing, clearing details and calendar downloads for both estimated
 and known birth times. This is also part of `npm run verify`.
 
 Run `npm run benchmark:birthday` for 1,000 synthetic lookups
@@ -371,7 +388,12 @@ error sink without changing page-level code; the current config already exposes
 
 ## Observability
 
-The API writes one structured log line per request, including:
+In the birthday-only profile, request logs contain only a server-generated ID,
+method, response status and duration. The same applies to the birthday page
+and birthday endpoint in the full API. Birthday provider failures omit the
+provider message and stack. The birthday-only default body limit is 2 KiB.
+
+Other full API routes write one structured log line per request, including:
 
 - `requestId`
 - HTTP method and path

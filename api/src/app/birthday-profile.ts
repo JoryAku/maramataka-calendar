@@ -2,6 +2,13 @@ import { CacheProfile } from '@maramataka-calendar/astronomy';
 import type { RequestHandler } from 'express';
 
 export const birthdayOnly = process.env.MARAMATAKA_PROFILE === 'birthday';
+export const BIRTHDAY_SERVICE = Symbol('BirthdayService');
+
+export function isBirthdayRequest(path: string) {
+  return (
+    birthdayOnly || /^\/(api\/maramataka\/birthday|birthday)(\/|$)/i.test(path)
+  );
+}
 
 export function birthdayCacheProfile(env: NodeJS.ProcessEnv) {
   const scope = env.BIRTHDAY_CACHE_SCOPE ?? 'all';

@@ -9,6 +9,7 @@ import {
   summarizeRuleSet,
 } from '@maramataka-calendar/maramataka-domain';
 import { MaramatakaController } from './maramataka.controller';
+import { BIRTHDAY_SERVICE } from './birthday-profile';
 import { DateLocationQueryDto, YearQueryDto } from './api-query.dto';
 
 describe('MaramatakaController', () => {
@@ -29,6 +30,7 @@ describe('MaramatakaController', () => {
     const moduleRef: TestingModule = await Test.createTestingModule({
       controllers: [MaramatakaController],
       providers: [
+        { provide: BIRTHDAY_SERVICE, useValue: { getBirthday: jest.fn() } },
         {
           provide: MaramatakaService,
           useValue: {

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   HttpCode,
+  Inject,
   Post,
   Controller,
   Get,
@@ -21,6 +22,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { findAstronomyProviderError } from '@maramataka-calendar/astronomy';
+import { BIRTHDAY_SERVICE } from './birthday-profile';
 import {
   MaramatakaService,
   MaramatakaYear,
@@ -62,7 +64,11 @@ const MARAMATAKA_CACHE_RESPONSE_HEADER = {
 export class MaramatakaController {
   private readonly logger = new Logger(MaramatakaController.name);
 
-  constructor(private readonly maramatakaService: MaramatakaService) {}
+  constructor(
+    private readonly maramatakaService: MaramatakaService,
+    @Inject(BIRTHDAY_SERVICE)
+    private readonly birthdayService: Pick<MaramatakaService, 'getBirthday'>,
+  ) {}
 
   @Post('birthday')
   @HttpCode(200)
@@ -84,7 +90,7 @@ export class MaramatakaController {
     const { date, location, timeKnown } = parseBirthday(body);
     const result = await this.handleAstronomyErrors(
       'maramataka.birthday',
-      () => this.maramatakaService.getBirthday(location, date, timeKnown),
+      () => this.birthdayService.getBirthday(location, date, timeKnown),
       {},
     );
     if (!result) {
@@ -425,9 +431,14 @@ export class MaramatakaController {
             operation: operationName,
             provider: astronomyError.provider,
             code: astronomyError.code,
-            message: astronomyError.message,
+            message:
+              operationName === 'maramataka.birthday'
+                ? undefined
+                : astronomyError.message,
           }),
-          astronomyError.stack,
+          operationName === 'maramataka.birthday'
+            ? undefined
+            : astronomyError.stack,
         );
 
         throw new ServiceUnavailableException({

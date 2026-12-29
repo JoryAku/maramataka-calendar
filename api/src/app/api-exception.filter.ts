@@ -6,6 +6,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { isBirthdayRequest } from './birthday-profile';
 
 export interface ApiErrorResponse {
   statusCode: number;
@@ -34,7 +35,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
       error: this.getError(statusCode, exceptionResponse),
       message: this.getMessage(exception, exceptionResponse),
       ...this.getDetails(exceptionResponse),
-      path: request.url,
+      path: isBirthdayRequest(request.path) ? request.path : request.url,
       timestamp: new Date().toISOString(),
     } satisfies ApiErrorResponse);
   }

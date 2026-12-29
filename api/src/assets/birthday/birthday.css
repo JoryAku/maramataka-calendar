@@ -152,59 +152,33 @@ figure canvas {
 .guide h3::before {
   content: '✦  ';
 }
-.open-card {
-  margin: 1.5rem 0 0;
-}
-body:has(dialog[open]) {
-  overflow: hidden;
-}
-.share-card {
-  width: min(94vw, 28rem);
-  max-height: 94dvh;
-  padding: 1rem;
-  border: 1px solid var(--line);
-  border-radius: 1.25rem;
-  background: #102923;
-  color: inherit;
-  text-align: center;
-  overscroll-behavior: contain;
-}
-.share-card::backdrop {
-  background: rgb(0 10 8 / 80%);
-}
-.preview-header {
+.include-place {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 1.5rem 0 0;
+  cursor: pointer;
 }
-.preview-header button {
+.include-place input {
+  width: 1.15rem;
+  min-height: 1.15rem;
+  margin: 0;
+  accent-color: var(--mint);
+  flex-shrink: 0;
+}
+#clear {
   background: transparent;
   color: var(--mint);
+  margin: -1.75rem 0 0.75rem;
+  min-height: 2.75rem;
+  font-size: 0.9rem;
+}
+.privacy {
+  font-size: 0.875rem;
   margin: 0;
-  width: 44px;
-  min-height: 44px;
-  font-size: 1.75rem;
-  line-height: 1;
-  padding: 0;
 }
-.share-card [role='status']:not(:empty) {
-  margin-top: 0.75rem;
-}
-.share-card label {
-  display: block;
-  text-align: left;
-  margin: 0.5rem 0 1rem;
-}
-.share-card canvas {
-  display: block;
-  margin: 0.5rem auto 1rem;
-  width: min(100%, max(12rem, 75dvh - 18rem));
-  height: auto;
-  border-radius: 0.8rem;
-  border: 1px solid var(--line);
-}
-.share-text,
-.share-card button + button {
+.share-text {
   margin-top: 0.8rem;
   background: transparent;
   color: var(--mint);
