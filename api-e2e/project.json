@@ -5,13 +5,8 @@
   "implicitDependencies": ["api"],
   "targets": {
     "e2e": {
-      "executor": "@nx/jest:jest",
-      "outputs": ["{workspaceRoot}/coverage/{e2eProjectRoot}"],
-      "dependsOn": ["api:build", "api:serve"],
-      "options": {
-        "jestConfig": "api-e2e/jest.config.cts",
-        "passWithNoTests": true
-      }
+      "cache": false,
+      "dependsOn": ["api:build", "api:serve"]
     }
   }
 }
