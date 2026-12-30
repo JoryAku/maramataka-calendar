@@ -6,7 +6,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { isBirthdayRequest } from './birthday-profile';
+import { isBirthdayRequest } from './date-calculator-profile';
 
 export interface ApiErrorResponse {
   statusCode: number;

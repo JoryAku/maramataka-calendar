@@ -1,7 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
   Location,
-  formatIsoDateInTimezone,
   parseLocalDateTimeInTimezone,
   validateIanaTimezone,
 } from '@maramataka-calendar/astronomy';
@@ -51,14 +50,17 @@ export interface BirthdayInput {
 
 export function parseBirthday(input: BirthdayInput) {
   if (typeof input?.date !== 'string' || typeof input.location !== 'string') {
-    throw new BadRequestException('Birth date and location are required');
+    throw new BadRequestException('Date and location are required');
   }
   const parts = parseDateParts(input.date);
+  if (parts.year < 1900 || parts.year > 2099) {
+    throw new BadRequestException('Choose a date from 1900 through 2099');
+  }
   const location = parseNamedLocation(input.location);
   const timeKnown = input.time !== undefined;
   const time = timeKnown ? input.time : '00:00';
   if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-    throw new BadRequestException('Use HH:mm for the local birth time');
+    throw new BadRequestException('Use HH:mm for the local time');
   }
   const [hour, minute] = time.split(':').map(Number);
   try {
@@ -66,16 +68,9 @@ export function parseBirthday(input: BirthdayInput) {
       { ...parts, hour, minute, second: 0 },
       location.timezone,
     );
-    const now = new Date();
-    if (
-      input.date > formatIsoDateInTimezone(now, location.timezone) ||
-      (timeKnown && date > now)
-    ) {
-      throw new Error('Future birth');
-    }
     return { date, location, timeKnown };
   } catch {
-    throw new BadRequestException('Invalid local birth date or time');
+    throw new BadRequestException('Invalid local date or time');
   }
 }
 

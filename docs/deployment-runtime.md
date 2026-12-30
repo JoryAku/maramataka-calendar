@@ -4,31 +4,34 @@ This document records the current production runtime contract for the Maramataka
 Calendar app. It keeps the hosting platform flexible while making the API,
 frontend, and astronomy cache expectations explicit.
 
-## Birthday-only demo
+## Maramataka Date Calculator
 
 With dependencies installed, build just the API and its static assets:
 
 ```sh
-npm run build:birthday
-NODE_ENV=production BIRTHDAY_HOST=127.0.0.1 PORT=3100 npm run start:birthday
+npm run build:date
+NODE_ENV=production BIRTHDAY_HOST=127.0.0.1 PORT=3100 npm run start:date
 ```
 
 Open http://127.0.0.1:3100/ locally. The start script sets
-`MARAMATAKA_PROFILE=birthday`. For a hosted service, omit the loopback
+`MARAMATAKA_PROFILE=birthday`. The existing Render commands `build:birthday`
+and `start:birthday` remain aliases. For a hosted service, omit the loopback
 binding and use the platform's port. No Angular server, cross-origin setup,
 database or writable astronomy volume is needed. The same rules and live
 astronomy provider run with bounded in-memory caches, cleared on restart.
-In the full API, birthday requests use a separate memory-only service so
+In the full API, calculator requests use a separate memory-only service so
 their astronomy lookups never populate the regular calendar's file cache.
 
-With `NODE_ENV=production`, the birthday-only server sends host-only HSTS
+With `NODE_ENV=production`, the calculator-only server sends host-only HSTS
 (`Strict-Transport-Security: max-age=31536000`) on every response, including
 errors. Serve it behind an HTTPS endpoint that redirects HTTP to HTTPS.
 Render terminates TLS upstream, so the header does not depend on Express
 trusting forwarded headers. Use a separate hostname for HTTP-only development.
 
-Only the birthday page and assets, GET locations, health checks and
-POST /api/maramataka/birthday are exposed. Other API routes including
+The standalone root redirects to `/date/`, as do legacy `/birthday/` links.
+Only the calculator page and assets, GET locations, health checks and
+POST /api/maramataka/date (legacy alias /api/maramataka/birthday)
+are exposed. Other API routes including
 OpenAPI return 404. Each process admits 15 submissions per IP
 (`BIRTHDAY_RATE_LIMIT`) and 60 total (`BIRTHDAY_GLOBAL_RATE_LIMIT`) per
 fixed minute by default. Both must be positive integers. Invalid submissions
@@ -47,7 +50,7 @@ before setting TRUST_PROXY. Leave it unset until those boundaries are known.
 For the public free Render web service only, leave TRUST_PROXY unset.
 Opt into `BIRTHDAY_RENDER_EDGE=true` only behind Render's managed ingress,
 with no alternate path to the origin. This uses CF-Connecting-IP for the
-birthday limiter only, requiring a valid IP, CF-Ray and a match three
+calculator limiter only, requiring a valid IP, CF-Ray and a match three
 addresses from the right of X-Forwarded-For. These consistency checks do
 not authenticate the origin. Missing or inconsistent metadata shares one
 fallback quota. Recheck before changing hosting, plan or proxy topology.
@@ -72,7 +75,7 @@ With edge mode enabled and limits of 2/3, the local client received
 then received 200/429 within the same window. Locations and readiness
 remained available. This verifies quota behavior, not proxy authentication.
 
-Before making the birthday service public:
+Before making the calculator service public:
 
 - Require HTTPS. Deploy only a reviewed commit that passed CI; restrict GitHub
   and host access to maintainers with MFA and the minimum repository permissions.
@@ -89,14 +92,14 @@ Before making the birthday service public:
 
 For local verification install the Playwright browsers once with
 `npm exec -- playwright install chromium webkit`. These are not needed on the host.
-After building, run `npm run test:birthday-startup` to check the production
+After building, run `npm run test:date-startup` to check the production
 entry point, assets, restricted routes, live lookup and default 8× cache
 limits on an ephemeral loopback port. Chromium and WebKit also check location
 loading, text sharing, clearing details and calendar downloads for both estimated
-and known birth times. This is also part of `npm run verify`.
+and known local times. This is also part of `npm run verify`.
 
-Run `npm run benchmark:birthday` for 1,000 synthetic lookups
-or `npm run benchmark:birthday -- 5000` for the longer run. This starts its
+Run `npm run benchmark:date` for 1,000 synthetic lookups
+or `npm run benchmark:date -- 5000` for the longer run. This starts its
 own production process on 127.0.0.1:3184 with an elevated test quota. Ten
 warm repeats are excluded from latency distributions but included in elapsed
 and CPU time. Reports show per-block milliseconds, cumulative CPU and peak
@@ -115,22 +118,22 @@ at concurrency 10; workspace verification overlapped the second block.
 Post-GC heap at each checkpoint was 21.8, 22.1, 22.2, 22.3 and 22.4 MiB.
 This short stress test does not establish long-term leak freedom.
 
-### Comparing birthday cache sizes
+### Comparing calculator cache sizes
 
-Build once with `npm run build:birthday`. Run these separately for clean
+Build once with `npm run build:date`. Run these separately for clean
 latency measurements; each starts with an empty cache:
 
 ```sh
-BIRTHDAY_CACHE_MULTIPLIER=1 npm run benchmark:birthday -- 5000
-BIRTHDAY_CACHE_MULTIPLIER=8 BIRTHDAY_CACHE_SCOPE=calibration npm run benchmark:birthday -- 5000
-BIRTHDAY_CACHE_MULTIPLIER=8 BIRTHDAY_CACHE_SCOPE=all npm run benchmark:birthday -- 5000
+BIRTHDAY_CACHE_MULTIPLIER=1 npm run benchmark:date -- 5000
+BIRTHDAY_CACHE_MULTIPLIER=8 BIRTHDAY_CACHE_SCOPE=calibration npm run benchmark:date -- 5000
+BIRTHDAY_CACHE_MULTIPLIER=8 BIRTHDAY_CACHE_SCOPE=all npm run benchmark:date -- 5000
 ```
 
 The multiplier is an integer from 1 to 16. It scales entry limits, not
 allocated memory. Scope defaults to `all` (astronomy provider and calendar
 service caches, not timezone formatters or rate limits). `calibration` scales
 only the annual calibration marker cache. The same variables work with
-`npm run start:birthday`. Both the birthday server and benchmark default to
+`npm run start:date`. Both the calculator server and benchmark default to
 8× across all these caches. Set `BIRTHDAY_CACHE_MULTIPLIER=1` to restore
 original capacities. The full calendar ignores both settings.
 
@@ -143,11 +146,11 @@ loopback port from 3184.
 
 Local Node 20 comparison, 5,000 requests per process:
 
-| Limits | CPU first 1,000 | CPU total | Final post-GC heap | Peak RSS |
-| --- | ---: | ---: | ---: | ---: |
-| Original | 85.64 s | 425.27 s | 22.3 MiB | 138 MiB |
-| Calibration only ×8 | 57.46 s | 157.11 s | 24.6 MiB | 108 MiB |
-| All ×8 | 50.07 s | 119.44 s | 41.3 MiB | 142 MiB |
+| Limits              | CPU first 1,000 | CPU total | Final post-GC heap | Peak RSS |
+| ------------------- | --------------: | --------: | -----------------: | -------: |
+| Original            |         85.64 s |  425.27 s |           22.3 MiB |  138 MiB |
+| Calibration only ×8 |         57.46 s |  157.11 s |           24.6 MiB |  108 MiB |
+| All ×8              |         50.07 s |  119.44 s |           41.3 MiB |  142 MiB |
 
 All runs had zero errors and their first 1,000 results matched the previous
 prototype. Calibration misses fell from 17,435 to 2,246 and evictions from
@@ -255,15 +258,15 @@ wrapped in persistent cache layers.
 
 ## Environment Variables
 
-| Name | Required | Default | Purpose |
-| --- | --- | --- | --- |
-| `NODE_ENV` | Recommended | unset | Set to `production` for deployed API instances. |
-| `PORT` | Platform dependent | `3000` | Port the NestJS API listens on. |
-| `CORS_ORIGINS` | Production yes | dev allows all, production denies all | Comma-separated list of frontend origins allowed to call the API. |
-| `REQUEST_BODY_LIMIT` | No | `100kb` | JSON and form body size limit. |
-| `TRUST_PROXY` | Platform dependent | unset | Enables Express trust-proxy when running behind a platform proxy/load balancer. |
-| `MARAMATAKA_ASTRONOMY_MODE` | No | live provider | Set to `stub` for deterministic local/CI runs. |
-| `MARAMATAKA_ASTRONOMY_CACHE_PATH` | Production yes | `.cache/astronomy.json` | File path for the persistent astronomy cache. |
+| Name                              | Required           | Default                               | Purpose                                                                         |
+| --------------------------------- | ------------------ | ------------------------------------- | ------------------------------------------------------------------------------- |
+| `NODE_ENV`                        | Recommended        | unset                                 | Set to `production` for deployed API instances.                                 |
+| `PORT`                            | Platform dependent | `3000`                                | Port the NestJS API listens on.                                                 |
+| `CORS_ORIGINS`                    | Production yes     | dev allows all, production denies all | Comma-separated list of frontend origins allowed to call the API.               |
+| `REQUEST_BODY_LIMIT`              | No                 | `100kb`                               | JSON and form body size limit.                                                  |
+| `TRUST_PROXY`                     | Platform dependent | unset                                 | Enables Express trust-proxy when running behind a platform proxy/load balancer. |
+| `MARAMATAKA_ASTRONOMY_MODE`       | No                 | live provider                         | Set to `stub` for deterministic local/CI runs.                                  |
+| `MARAMATAKA_ASTRONOMY_CACHE_PATH` | Production yes     | `.cache/astronomy.json`               | File path for the persistent astronomy cache.                                   |
 
 ## Astronomy Cache
 
@@ -390,11 +393,11 @@ For single-page-app routing, route unknown non-API paths back to `index.html`.
 The frontend uses an injected app config rather than hard-coded endpoint
 strings. Supported modes are:
 
-| Environment | Build command | API base URL |
-| --- | --- | --- |
-| Local/dev | `npx nx run maramataka-calendar:build:development` or `nx serve` | `/api` via the local proxy |
-| Staging | `npx nx run maramataka-calendar:build:staging` | `https://staging-api.maramataka.example/api` placeholder |
-| Production | `npx nx run maramataka-calendar:build:production` | `/api` on the same public origin |
+| Environment | Build command                                                    | API base URL                                             |
+| ----------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
+| Local/dev   | `npx nx run maramataka-calendar:build:development` or `nx serve` | `/api` via the local proxy                               |
+| Staging     | `npx nx run maramataka-calendar:build:staging`                   | `https://staging-api.maramataka.example/api` placeholder |
+| Production  | `npx nx run maramataka-calendar:build:production`                | `/api` on the same public origin                         |
 
 Until real deployment domains are chosen, staging uses a placeholder API host.
 Production defaults to same-origin `/api`, which keeps the recommended routing
@@ -428,10 +431,10 @@ error sink without changing page-level code; the current config already exposes
 
 ## Observability
 
-In the birthday-only profile, request logs contain only a server-generated ID,
-method, response status and duration. The same applies to the birthday page
-and birthday endpoint in the full API. Birthday provider failures omit the
-provider message and stack. The birthday-only default body limit is 2 KiB.
+In the calculator-only profile, request logs contain only a server-generated ID,
+method, response status and duration. The same applies to the calculator page
+and calculator endpoint in the full API. Calculator provider failures omit the
+provider message and stack. The calculator-only default body limit is 2 KiB.
 
 Other full API routes write one structured log line per request, including:
 
@@ -463,7 +466,7 @@ Before deployment, run:
 npm run ci
 ```
 
-The Nx suites run with stub astronomy. CI then runs the built birthday
+The Nx suites run with stub astronomy. CI then runs the built calculator
 profile with local astronomy calculations and checks its exports in Chromium
 and WebKit. Install Playwright browsers before running CI locally.
 

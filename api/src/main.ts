@@ -29,7 +29,7 @@ import {
   birthdayAccess,
   birthdayOnly,
   isBirthdayRequest,
-} from './app/birthday-profile';
+} from './app/date-calculator-profile';
 import { ApiExceptionFilter } from './app/api-exception.filter';
 import { ACTIVE_MARAMATAKA_RULE_SET } from './app/maramataka.service-provider';
 
@@ -46,11 +46,19 @@ async function bootstrap() {
   );
   configureSecurityHeaders(app.getHttpAdapter().getInstance());
   configureRequestLogging(app.getHttpAdapter().getInstance());
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .get(
+      ['/birthday', '/birthday/', '/birthday/index.html'],
+      (_request: Request, response: Response) =>
+        response.redirect(308, '/date/'),
+    );
   if (birthdayOnly) app.use(birthdayAccess());
   configureRequestLimits(app.getHttpAdapter().getInstance());
   app.use(
-    '/birthday',
-    serveStatic(join(__dirname, 'assets', 'birthday'), {
+    '/date',
+    serveStatic(join(__dirname, 'assets', 'date'), {
       setHeaders(response) {
         response.setHeader(
           'Content-Security-Policy',

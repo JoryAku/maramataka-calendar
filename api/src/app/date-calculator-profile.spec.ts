@@ -1,5 +1,8 @@
 import type { Request, Response } from 'express';
-import { birthdayAccess, birthdayCacheProfile } from './birthday-profile';
+import {
+  birthdayAccess,
+  birthdayCacheProfile,
+} from './date-calculator-profile';
 
 describe('birthday profile', () => {
   it('defaults to eight times capacity for both astronomy and calendar caches', () => {
@@ -20,7 +23,7 @@ describe('birthday profile', () => {
     ).toBe(4096);
   });
 
-  const endpoint = '/api/maramataka/birthday';
+  const endpoint = '/api/maramataka/date';
   function client(middleware = birthdayAccess(1)) {
     return (
       method: string,
@@ -47,11 +50,11 @@ describe('birthday profile', () => {
 
   it('restricts both the route and the method', () => {
     const send = client();
-    expect(send('GET', '/').redirect).toHaveBeenCalledWith('/birthday/');
+    expect(send('GET', '/').redirect).toHaveBeenCalledWith('/date/');
     for (const path of [
-      '/birthday/',
-      '/birthday/birthday.js',
-      '/birthday/birthday.css',
+      '/date/',
+      '/date/date.js',
+      '/date/date.css',
       '/api/health/ready',
       '/api/locations',
     ]) {
@@ -61,7 +64,7 @@ describe('birthday profile', () => {
       endpoint,
       '/api/openapi.json',
       '/api/maramataka/year',
-      '/birthday/other',
+      '/date/other',
     ]) {
       expect(send('GET', path).sendStatus).toHaveBeenCalledWith(404);
     }

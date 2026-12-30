@@ -8,6 +8,14 @@ describe('StubAstronomyProvider', () => {
     timezone: 'Pacific/Auckland',
   };
 
+  it('resolves moonset at 6am local time on the next calendar day across New Year', async () => {
+    const sky = await new StubAstronomyProvider().getMoonDetails(
+      '2026-12-31',
+      location,
+    );
+    expect(sky.moonset?.setsAt).toEqual(new Date('2027-01-01T06:00:00+13:00'));
+  });
+
   const createMarker = (id: string, name: string): StarMarkerDefinition => ({
     id,
     name,
@@ -40,7 +48,8 @@ describe('StubAstronomyProvider', () => {
     expect(appearances.map((appearance) => appearance.id)).toEqual(['first']);
     expect(
       appearances.every(
-        (appearance) => appearance.observedAt < new Date('2026-07-15T00:00:00Z'),
+        (appearance) =>
+          appearance.observedAt < new Date('2026-07-15T00:00:00Z'),
       ),
     ).toBe(true);
   });

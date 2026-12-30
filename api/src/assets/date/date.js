@@ -7,8 +7,8 @@ const result = document.querySelector('section');
 async function loadLocations() {
   if (window.location.protocol === 'file:') {
     const link = document.createElement('a');
-    link.href = 'http://localhost:3100/birthday/';
-    link.textContent = 'Open the local birthday calculator';
+    link.href = 'http://localhost:3100/date/';
+    link.textContent = 'Open the local date calculator';
     statusLine.append('Locations need the running API. ', link);
     return;
   }
@@ -16,6 +16,7 @@ async function loadLocations() {
     const response = await fetch('/api/locations');
     if (!response.ok) throw new Error();
     for (const { name, id } of await response.json()) {
+      if (id === 'tahiti') continue;
       place.add(new Option(name, id));
     }
     submit.disabled = false;
@@ -51,13 +52,13 @@ function calendarEvent({ startsAt, endsAt }, location, label, description) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Maramataka//Birthday//EN',
+    'PRODID:-//Maramataka//Date Calculator//EN',
     'BEGIN:VEVENT',
     'UID:' + utc(startsAt) + '-' + escapeText(label) + '@maramataka.local',
     'DTSTAMP:' + utc(Date.now()),
     'DTSTART:' + utc(startsAt),
     'DTEND:' + utc(endsAt),
-    'SUMMARY:My maramataka birthday · ' + escapeText(label),
+    'SUMMARY:Maramataka date · ' + escapeText(label),
     ...(location ? ['LOCATION:' + escapeText(location)] : []),
     'DESCRIPTION:' + escapeText(description),
     'TRANSP:TRANSPARENT',
@@ -70,7 +71,7 @@ function calendarEvent({ startsAt, endsAt }, location, label, description) {
   });
 }
 
-function showBirthday(data) {
+function showDate(data) {
   const { nextBirthday, mata, marama, timezone } = data;
   const format = (instant, options) =>
     new Intl.DateTimeFormat('en-NZ', {
@@ -85,26 +86,53 @@ function showBirthday(data) {
     return element;
   }
 
-  const birthLabel = mata + ' · ' + marama;
+  const label = mata + ' · ' + marama;
+  const estimate = data.timeBasis === 'local-midnight';
+  const dateTime = { dateStyle: 'medium', timeStyle: 'short' };
+  function addInterval({ startsAt, endsAt }) {
+    const row = add('p', '');
+    row.className = 'interval';
+    add('time', format(startsAt, dateTime), row).dateTime = startsAt;
+    row.append(' – ');
+    add('time', format(endsAt, dateTime), row).dateTime = endsAt;
+  }
+
+  add('p', 'Selected date').className = 'eyebrow';
   add('h2', mata);
   add('p', marama).className = 'marama';
+  add(
+    'strong',
+    format(data.selectedAt, estimate ? { dateStyle: 'full' } : dateTime),
+  );
+  add(
+    'p',
+    place.selectedOptions[0].text +
+      (estimate ? ' · Estimated from local midnight.' : ''),
+  );
+  add('small', 'Moonrise to moonrise');
+  addInterval(data);
   function addSky() {
-    const sky = data.birthdaySky;
+    const sky = data.selectedSky;
     const marker = data.birthMarker;
-    if (!sky || !marker) {
+    if (sky) {
+      const figure = add('figure', '');
+      const moon = document.createElement('canvas');
+      moon.width = moon.height = 400;
+      moon.setAttribute('aria-hidden', 'true');
+      figure.append(moon);
+      drawMoon(moon.getContext('2d'), sky, 200, 200, 190);
+      add(
+        'figcaption',
+        sky.phase +
+          ' · ' +
+          Math.round(sky.fractionIlluminated * 100) +
+          '% illuminated at moonrise',
+        figure,
+      );
+    } else {
       add('p', 'Moon and rise details are unavailable.');
-      return;
     }
-    const { fractionIlluminated: fraction, rise } = sky;
-    const label =
-      sky.phase + ' · ' + Math.round(fraction * 100) + '% illuminated';
-    const figure = add('figure', '');
-    const moon = document.createElement('canvas');
-    moon.width = moon.height = 400;
-    moon.setAttribute('aria-hidden', 'true');
-    figure.append(moon);
-    drawMoon(moon.getContext('2d'), sky, 200, 200, 190);
-    add('figcaption', label + ' at moonrise', figure);
+    if (!marker) return;
     const guide = add('div', '');
     guide.className = 'guide';
     add(
@@ -112,6 +140,8 @@ function showBirthday(data) {
       marker.name + (marker.englishName ? ' (' + marker.englishName + ')' : ''),
       guide,
     );
+    if (!sky) return;
+    const rise = sky.rise;
     add(
       'p',
       rise
@@ -120,64 +150,47 @@ function showBirthday(data) {
             ' (' +
             Math.round(rise.azimuthDegrees) +
             '°) · ' +
-            format(rise.risesAt, { dateStyle: 'medium', timeStyle: 'short' })
-        : 'No rise during this birthday.',
+            format(rise.risesAt, dateTime)
+        : 'No rise during this mata.',
       guide,
     );
   }
-  const notes = [];
-  if (data.ruhanuiAbsentThisYear) {
-    notes.push(
-      'Ruhanui is the extra marama in a leap year. There’s no Ruhanui this year.' +
-        (data.nextRuhanuiStartsAt
-          ? ' It returns on ' +
-            format(data.nextRuhanuiStartsAt, { dateStyle: 'long' }) +
-            '.'
-          : ''),
-    );
-  }
+  addSky();
+  add(
+    'p',
+    nextBirthday?.isCurrent ? 'Happening now' : 'Next occurrence',
+  ).className = 'eyebrow repeat';
   if (nextBirthday) {
-    const { startsAt, endsAt, isCurrent, observedOnWhiro } = nextBirthday;
+    const { startsAt, isCurrent } = nextBirthday;
     const day = format(startsAt, { dateStyle: 'full' });
-    const clock = { timeStyle: 'short' };
-    if (isCurrent) add('strong', 'It’s your maramataka birthday!');
     add('h3', day);
-    const whiroNote =
-      observedOnWhiro &&
-      marama +
-        ' ends before ' +
-        mata +
-        ' in this cycle. The birthday falls on Whiro, the first mata of the following marama.';
-    if (whiroNote) {
-      add('strong', 'Birthday observed on Whiro');
-      notes.push(whiroNote);
+    addInterval(nextBirthday);
+    if (data.ruhanuiAbsentThisYear) {
+      add(
+        'p',
+        'Ruhanui is the extra marama in a leap year. There’s no Ruhanui this year.',
+      );
     }
-    for (const note of notes) add('p', note);
-    add(
-      'p',
-      place.selectedOptions[0].text +
-        ' · ' +
-        format(startsAt, clock) +
-        ' until ' +
-        format(endsAt, { ...clock, dateStyle: 'medium' }),
-    );
-    addSky();
-    const estimate = data.timeBasis === 'local-midnight';
-    if (estimate) add('small', 'Estimated from local midnight.');
+    if (data.skippedShortMarama) {
+      add(
+        'p',
+        'A shorter ' +
+          marama +
+          ' does not include ' +
+          mata +
+          '. Only an exact match is shown.',
+      );
+    }
     const text =
-      (isCurrent
-        ? 'It’s my maramataka birthday!'
-        : 'My next maramataka birthday begins on ' + day) +
-      (observedOnWhiro ? ' · Whiro\nBorn under ' : ' · ') +
-      birthLabel +
-      (estimate ? ' (estimated)' : '') +
-      (notes.length ? '\n' + notes.join('\n') : '');
+      label +
+      (isCurrent ? ' is happening now.' : ' returns on ' + day + '.') +
+      (estimate ? ' (estimated)' : '');
     const option = add('label', '');
     option.className = 'include-place';
     const includePlace = add('input', '', option);
     includePlace.type = 'checkbox';
     includePlace.autocomplete = 'off';
-    option.append('Include birthplace in calendar event');
+    option.append('Include location in calendar event');
     const calendar = add('button', 'Download calendar event (.ics)');
     calendar.className = 'share-text';
     calendar.onclick = () => {
@@ -185,11 +198,6 @@ function showBirthday(data) {
         includePlace.checked
           ? 'Moonrise to next moonrise in ' + timezone + '.'
           : 'Moonrise to next moonrise.',
-        data.nextRuhanuiStartsAt &&
-          'Ruhanui, the extra marama in a leap year, begins on ' +
-            format(data.nextRuhanuiStartsAt, { dateStyle: 'long' }) +
-            '.',
-        whiroNote,
         estimate && 'Estimated from local midnight.',
       ]
         .filter(Boolean)
@@ -198,10 +206,10 @@ function showBirthday(data) {
         calendarEvent(
           nextBirthday,
           includePlace.checked ? place.selectedOptions[0].text : '',
-          birthLabel,
+          label,
           description,
         ),
-        'maramataka-birthday.ics',
+        'maramataka-date.ics',
       );
     };
     const button = add(
@@ -222,10 +230,9 @@ function showBirthday(data) {
       }
     };
   } else {
-    for (const note of notes) add('p', note);
     add(
       'p',
-      'We couldn’t confirm your next birthday within the calendar search range.',
+      'We couldn’t confirm an exact repeat within the calendar search range.',
     );
   }
   result.replaceChildren(card);
@@ -288,7 +295,7 @@ form.onsubmit = async (event) => {
   const request = new AbortController();
   activeRequest = request;
   result.replaceChildren();
-  statusLine.textContent = 'Finding your birthday…';
+  statusLine.textContent = 'Finding your maramataka date…';
   const time = document.querySelector('#time').value;
   const body = {
     date: document.querySelector('#date').value,
@@ -297,7 +304,7 @@ form.onsubmit = async (event) => {
   };
   for (const field of form.elements) field.disabled = true;
   try {
-    const response = await fetch('/api/maramataka/birthday', {
+    const response = await fetch('/api/maramataka/date', {
       method: 'POST',
       signal: request.signal,
       credentials: 'omit',
@@ -307,18 +314,16 @@ form.onsubmit = async (event) => {
       body: JSON.stringify(body),
     });
     if (response.status === 429)
-      throw new Error(
-        'Too many birthday searches. Please try again in a minute.',
-      );
+      throw new Error('Too many searches. Please try again in a minute.');
     if (!response.ok)
       throw new Error(
         response.status === 400
-          ? 'Check your birth date and local time. They must be in the past.'
+          ? 'Check the date and local time for this location.'
           : 'Calendar data unavailable. Please try again.',
       );
     const data = await response.json();
     if (request.signal.aborted) return;
-    showBirthday(data);
+    showDate(data);
     statusLine.textContent = '';
   } catch (error) {
     if (!request.signal.aborted) statusLine.textContent = error.message;

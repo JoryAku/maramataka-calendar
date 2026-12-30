@@ -9,7 +9,7 @@ import {
   summarizeRuleSet,
 } from '@maramataka-calendar/maramataka-domain';
 import { MaramatakaController } from './maramataka.controller';
-import { BIRTHDAY_SERVICE } from './birthday-profile';
+import { BIRTHDAY_SERVICE } from './date-calculator-profile';
 import { DateLocationQueryDto, YearQueryDto } from './api-query.dto';
 
 describe('MaramatakaController', () => {
@@ -233,10 +233,12 @@ describe('MaramatakaController', () => {
       getMoonDetailsMock.mockResolvedValue(createMoonDetailsFixture());
       getStarMarkersMock.mockResolvedValue(createStarMarkersFixture());
 
-      const response = await controller.getPage(dateLocationQuery({
-        date: '2026-01-02',
-        location: 'wellington',
-      }));
+      const response = await controller.getPage(
+        dateLocationQuery({
+          date: '2026-01-02',
+          location: 'wellington',
+        }),
+      );
 
       expect(response).toMatchObject({
         cycle: {
@@ -273,11 +275,13 @@ describe('MaramatakaController', () => {
       getCycleDetailsMock.mockResolvedValue(createCycleFixture());
       getMoonDetailsMock.mockResolvedValue(createMoonDetailsFixture());
 
-      await controller.getPage(dateLocationQuery({
-        date: '2026-01-02',
-        instant: '2026-01-02T07:47:00.000Z',
-        location: 'wellington',
-      }));
+      await controller.getPage(
+        dateLocationQuery({
+          date: '2026-01-02',
+          instant: '2026-01-02T07:47:00.000Z',
+          location: 'wellington',
+        }),
+      );
 
       expect(getCycleDetailsMock.mock.calls[0]?.[1].toISOString()).toBe(
         '2026-01-02T07:47:00.000Z',
@@ -289,11 +293,13 @@ describe('MaramatakaController', () => {
 
     it('rejects invalid exact instants', async () => {
       await expect(
-        controller.getPage(dateLocationQuery({
-          date: '2026-01-02',
-          instant: 'not-a-date',
-          location: 'wellington',
-        })),
+        controller.getPage(
+          dateLocationQuery({
+            date: '2026-01-02',
+            instant: 'not-a-date',
+            location: 'wellington',
+          }),
+        ),
       ).rejects.toThrow('instant must be a valid ISO date-time');
     });
 
@@ -303,10 +309,12 @@ describe('MaramatakaController', () => {
       getStarMarkersMock.mockResolvedValue(createStarMarkersFixture());
 
       await expect(
-        controller.getPage(dateLocationQuery({
-          date: '2026-01-02',
-          location: 'wellington',
-        })),
+        controller.getPage(
+          dateLocationQuery({
+            date: '2026-01-02',
+            location: 'wellington',
+          }),
+        ),
       ).rejects.toThrow(
         'No Maramataka cycle found for supplied date and location',
       );
@@ -317,10 +325,12 @@ describe('MaramatakaController', () => {
     it('returns year timeline months for the selected date', async () => {
       getYearMock.mockResolvedValue(createYearFixture());
 
-      const response = await controller.getYear(yearQuery({
-        date: '2026-01-02',
-        location: 'wellington',
-      }));
+      const response = await controller.getYear(
+        yearQuery({
+          date: '2026-01-02',
+          location: 'wellington',
+        }),
+      );
 
       expect(response).toMatchObject({
         version: 'mita-te-tai-best',
@@ -362,11 +372,13 @@ describe('MaramatakaController', () => {
     it('can omit expensive timeline events for progressive loading', async () => {
       getYearMock.mockResolvedValue(createYearFixture());
 
-      await controller.getYear(yearQuery({
-        date: '2026-01-02',
-        location: 'wellington',
-        includeTimelineEvents: 'false',
-      }));
+      await controller.getYear(
+        yearQuery({
+          date: '2026-01-02',
+          location: 'wellington',
+          includeTimelineEvents: 'false',
+        }),
+      );
 
       expect(getYearMock.mock.calls[0]?.[2]).toEqual({
         includeTimelineEvents: false,
@@ -399,10 +411,12 @@ describe('MaramatakaController', () => {
       ];
       getStarMarkersMock.mockResolvedValue(starMarkers);
 
-      const response = await controller.getStarMarkers(dateLocationQuery({
-        date: '2026-06-25',
-        location: 'wellington',
-      }));
+      const response = await controller.getStarMarkers(
+        dateLocationQuery({
+          date: '2026-06-25',
+          location: 'wellington',
+        }),
+      );
 
       expect(response).toEqual([
         {
@@ -426,10 +440,12 @@ describe('MaramatakaController', () => {
 
     it('returns HTTP 400 for invalid star marker date', async () => {
       await expect(
-        controller.getStarMarkers(dateLocationQuery({
-          date: 'bad-date',
-          location: 'wellington',
-        })),
+        controller.getStarMarkers(
+          dateLocationQuery({
+            date: 'bad-date',
+            location: 'wellington',
+          }),
+        ),
       ).rejects.toThrow('date must be in YYYY-MM-DD format');
       expect(getStarMarkersMock).not.toHaveBeenCalled();
     });
@@ -461,10 +477,12 @@ describe('MaramatakaController', () => {
       };
       getDawnSkyMock.mockResolvedValue(dawnSky);
 
-      const response = await controller.getDawnSky(dateLocationQuery({
-        date: '2026-06-25',
-        location: 'wellington',
-      }));
+      const response = await controller.getDawnSky(
+        dateLocationQuery({
+          date: '2026-06-25',
+          location: 'wellington',
+        }),
+      );
 
       expect(response).toEqual(dawnSky);
       expect(getDawnSkyMock).toHaveBeenCalledTimes(1);

@@ -75,6 +75,27 @@ const mataSchema = {
   },
 };
 
+const dateSkySchema = {
+  type: 'object',
+  nullable: true,
+  properties: {
+    waxing: { type: 'boolean' },
+    phase: { type: 'string' },
+    fractionIlluminated: { type: 'number' },
+    rise: {
+      type: 'object',
+      nullable: true,
+      required: ['risesAt', 'direction', 'azimuthDegrees', 'light'],
+      properties: {
+        risesAt: isoDateTime,
+        light: { type: 'string', enum: ['daylight', 'twilight', 'night'] },
+        direction: { type: 'string' },
+        azimuthDegrees: { type: 'number' },
+      },
+    },
+  },
+};
+
 export const birthdaySchema = {
   type: 'object',
   properties: {
@@ -90,29 +111,13 @@ export const birthdaySchema = {
         type: { type: 'string' },
       },
     },
-    birthdaySky: {
-      type: 'object',
-      nullable: true,
-      properties: {
-        waxing: { type: 'boolean' },
-        phase: { type: 'string' },
-        fractionIlluminated: { type: 'number' },
-        rise: {
-          type: 'object',
-          nullable: true,
-          required: ['risesAt', 'direction', 'azimuthDegrees', 'light'],
-          properties: {
-            risesAt: isoDateTime,
-            light: { type: 'string', enum: ['daylight', 'twilight', 'night'] },
-            direction: { type: 'string' },
-            azimuthDegrees: { type: 'number' },
-          },
-        },
-      },
-    },
+    selectedAt: isoDateTime,
+    selectedSky: dateSkySchema,
+    birthdaySky: dateSkySchema,
+    skippedShortMarama: { type: 'boolean' },
     ruhanuiAbsentThisYear: {
       type: 'boolean',
-      description: 'A Ruhanui birth with no Ruhanui in the current local Gregorian year.',
+      description: 'Ruhanui is absent in the local search year.',
     },
     nextRuhanuiStartsAt: { ...isoDateTime, nullable: true },
     mata: { type: 'string' },
@@ -126,13 +131,15 @@ export const birthdaySchema = {
       properties: {
         observedOnWhiro: {
           type: 'boolean',
-          description: 'The birth mata was omitted, so the birthday falls on the following Whiro.',
+          deprecated: true,
+          description: 'Always false. Only exact matches are returned.',
         },
         startsAt: isoDateTime,
         endsAt: isoDateTime,
         isCurrent: {
           type: 'boolean',
-          description: 'True from the opening moonrise until the next moonrise, exclusive.',
+          description:
+            'True from the opening moonrise until the next moonrise, exclusive.',
         },
       },
     },
@@ -247,12 +254,7 @@ export const starMarkerSchema = {
 
 const dawnSunPathPointSchema = {
   type: 'object',
-  required: [
-    'observedAt',
-    'altitudeDegrees',
-    'azimuthDegrees',
-    'direction',
-  ],
+  required: ['observedAt', 'altitudeDegrees', 'azimuthDegrees', 'direction'],
   properties: {
     observedAt: isoDateTime,
     altitudeDegrees: { type: 'number', example: -6 },

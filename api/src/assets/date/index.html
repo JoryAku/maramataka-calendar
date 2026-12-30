@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Maramataka Birthday Calculator</title>
-    <link rel="stylesheet" href="birthday.css" />
-    <script defer src="birthday.js"></script>
+    <title>Maramataka Date Calculator</title>
+    <link rel="stylesheet" href="date.css" />
+    <script defer src="date.js"></script>
   </head>
   <body>
     <main>
@@ -15,27 +15,39 @@
           <path d="M60 4a40 40 0 0 1 0 80a21 40 0 0 1 0-80" fill="#f1efe6" />
           <path d="M16 4l2 8 8 2-8 2-2 8-2-8-8-2 8-2z" fill="#f0c66b" />
         </svg>
-        <h1><span>Maramataka Birthday</span> Calculator</h1>
+        <h1><span>Maramataka</span> Date Calculator</h1>
+        <p>
+          Māori timekeeping follows the rising of stars at dawn and the phases
+          of the moon. Enter a date to discover its place in the maramataka and
+          when it returns.
+        </p>
       </header>
       <form autocomplete="off" method="post">
-        <label>Date of birth<input required type="date" id="date" /></label>
         <label
-          >Birthplace<select required id="place">
+          >Date (1900–2099)<input
+            required
+            type="date"
+            id="date"
+            min="1900-01-01"
+            max="2099-12-31"
+        /></label>
+        <label
+          >Location<select required id="place">
             <option value="">Nearest location</option>
           </select></label
         >
         <details>
-          <summary>Birth time (optional)</summary>
+          <summary>Time (optional)</summary>
           <label>Local time<input type="time" id="time" /></label>
         </details>
         <p class="privacy">
           Your details clear after 15 minutes of inactivity.
         </p>
-        <button disabled>Find my next birthday</button>
+        <button disabled>Find maramataka date</button>
       </form>
       <button id="clear" type="button">Clear my details</button>
       <p id="status" role="status"></p>
-      <section aria-label="Birthday results" tabindex="-1"></section>
+      <section aria-label="Maramataka date results" tabindex="-1"></section>
       <footer>Based on Living by the Stars · 2021–2024</footer>
     </main>
   </body>

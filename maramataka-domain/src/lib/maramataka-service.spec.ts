@@ -5,6 +5,8 @@ import {
   LIVING_BY_THE_STARS_SOURCE,
 } from './living-by-the-stars';
 import {
+  AstronomyEngineProvider,
+  CachedAstronomyProvider,
   AstronomyProviderError,
   Location,
   MoonRise,
@@ -21,6 +23,41 @@ describe('MaramatakaService', () => {
     longitude: 174.7762,
     timezone: 'Pacific/Auckland',
   };
+
+  it('skips a short Ruhanui and returns the exact repeat after a future selection', async () => {
+    const service = new MaramatakaService({
+      ruleSet: LIVING_BY_THE_STARS_OBSERVATIONAL_RULE_SET,
+      astronomyProvider: new CachedAstronomyProvider(
+        new AstronomyEngineProvider(),
+      ),
+    });
+    const selected = new Date('2023-07-17T00:00:00Z');
+    const result = await service.getBirthday(
+      location,
+      selected,
+      true,
+      new Date('2020-01-01'),
+    );
+    if (!result?.nextBirthday) throw new Error('Expected a repeat');
+    expect(result).toMatchObject({
+      mata: 'Ōmutu',
+      marama: 'Ruhanui',
+      skippedShortMarama: true,
+    });
+    const repeat = result.nextBirthday.startsAt;
+    expect(repeat.getUTCFullYear()).toBe(2029);
+    const resolved = await service.getBirthday(
+      location,
+      repeat,
+      true,
+      selected,
+    );
+    expect(resolved).toMatchObject({
+      mata: result.mata,
+      marama: result.marama,
+      startsAt: repeat,
+    });
+  }, 30000);
 
   const createMoonRise = (date: string): MoonRise => ({
     date,
@@ -48,9 +85,7 @@ describe('MaramatakaService', () => {
 
     return starMonthNaming;
   };
-  const requireNewMoon = <
-    TNewMoon extends { occursAt: Date; source: string },
-  >(
+  const requireNewMoon = <TNewMoon extends { occursAt: Date; source: string }>(
     newMoons: TNewMoon[],
     isoDate: string,
   ): TNewMoon => {
@@ -833,18 +868,9 @@ describe('MaramatakaService', () => {
         ): Promise<number | undefined>;
       }
     ).calculateStarMonthSequence.bind(service);
-    const pipiriNewMoon = requireNewMoon(
-      newMoons,
-      '2027-05-27T00:00:00.000Z',
-    );
-    const ruhanuiNewMoon = requireNewMoon(
-      newMoons,
-      '2027-06-25T00:00:00.000Z',
-    );
-    const takuruaNewMoon = requireNewMoon(
-      newMoons,
-      '2027-07-24T00:00:00.000Z',
-    );
+    const pipiriNewMoon = requireNewMoon(newMoons, '2027-05-27T00:00:00.000Z');
+    const ruhanuiNewMoon = requireNewMoon(newMoons, '2027-06-25T00:00:00.000Z');
+    const takuruaNewMoon = requireNewMoon(newMoons, '2027-07-24T00:00:00.000Z');
 
     await expect(
       calculateStarMonthSequence(newMoons, pipiriNewMoon, location),
@@ -956,18 +982,9 @@ describe('MaramatakaService', () => {
         ): Promise<number | undefined>;
       }
     ).calculateStarMonthSequence.bind(service);
-    const pipiriNewMoon = requireNewMoon(
-      newMoons,
-      '2027-05-27T00:00:00.000Z',
-    );
-    const ruhanuiNewMoon = requireNewMoon(
-      newMoons,
-      '2027-06-25T00:00:00.000Z',
-    );
-    const takuruaNewMoon = requireNewMoon(
-      newMoons,
-      '2027-07-24T00:00:00.000Z',
-    );
+    const pipiriNewMoon = requireNewMoon(newMoons, '2027-05-27T00:00:00.000Z');
+    const ruhanuiNewMoon = requireNewMoon(newMoons, '2027-06-25T00:00:00.000Z');
+    const takuruaNewMoon = requireNewMoon(newMoons, '2027-07-24T00:00:00.000Z');
 
     await expect(
       calculateStarMonthSequence(newMoons, pipiriNewMoon, location),

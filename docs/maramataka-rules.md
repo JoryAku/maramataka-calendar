@@ -78,23 +78,21 @@ balancing rule:
   trailing mata names are dropped.
 - The next Whiro moonrise closes the current marama and begins the next.
 
-## Birthday calculator conventions
+## Maramataka Date Calculator conventions
 
-These are app conventions for celebrating birthdays under the active model.
-They do not change the generated calendar or claim a universal tikanga.
+These are app conventions under the active model, not a universal tikanga.
 
-- Resolve the birth mata and marama at the birthplace, using local midnight
-  at the start of the birth date as an estimate when the time is unknown.
-- Return the current or next recurrence. A mata includes its opening moonrise
-  and excludes the following moonrise.
-- Use the same New Moon anchors as the annual calendar, from the preceding
-  year through two years ahead, to resolve shifts in the following Pipiri.
-- When the birth marama ends before the birth mata, observe the birthday on
-  the Whiro opening the following marama. Keep the original birth labels.
-- For a Ruhanui birth, skip years without Ruhanui. Explain its absence in the
-  current local Gregorian year and show the next Ruhanui start separately
-  from the birthday. If that Ruhanui is short, the same Whiro rule applies.
-  The search checks up to 19 future years before returning an unavailable date.
+- Resolve the selected mata and marama in the selected location. Without
+  a time, use local midnight at the start of the date. The moonrise opening
+  the mata is inclusive; the following moonrise is exclusive.
+- Show the selected interval and its sky first. Find the first later interval
+  with the same named mata and marama that has not ended as of now. An
+  ongoing repeat counts, but the original interval never counts as a repeat.
+- Use the annual calendar's star-year plans, including shifted Pipiri anchors.
+  Search through 19 years beyond the later of today and the selected date.
+  Skip shorter marama missing the mata and years without the selected marama.
+  Never substitute the following Whiro. Ruhanui may return before the exact
+  pair recurs. If no match is found, retain the selected date's details.
 
 ## Dawn Star Marker Rule
 
@@ -158,7 +156,7 @@ The year calculation is:
    anchors from the candidate Whiro up to, but not including, the next solar
    year's Pipiri / Hamal candidate Whiro.
 6. If that candidate year contains 13 New Moon anchors, shift `Te Tahi o
-   Pipiri` to the next Whiro. This treats the original candidate as belonging
+Pipiri` to the next Whiro. This treats the original candidate as belonging
    to the previous year rather than attaching Ruhanui to the start of the new
    displayed year.
 7. If that candidate year contains 12 New Moon anchors, keep the candidate as

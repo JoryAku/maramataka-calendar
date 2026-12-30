@@ -22,7 +22,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { findAstronomyProviderError } from '@maramataka-calendar/astronomy';
-import { BIRTHDAY_SERVICE } from './birthday-profile';
+import { BIRTHDAY_SERVICE } from './date-calculator-profile';
 import {
   MaramatakaService,
   MaramatakaYear,
@@ -70,16 +70,22 @@ export class MaramatakaController {
     private readonly birthdayService: Pick<MaramatakaService, 'getBirthday'>,
   ) {}
 
-  @Post('birthday')
+  @Post(['date', 'birthday'])
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Find birth mata and marama in local time' })
+  @ApiOperation({
+    summary: 'Find a local mata, marama and their next exact occurrence',
+  })
   @ApiBody({
     schema: {
       type: 'object',
       required: ['date', 'location'],
       properties: {
-        date: { type: 'string', format: 'date' },
+        date: {
+          type: 'string',
+          format: 'date',
+          description: 'Local date from 1900 through 2099 inclusive',
+        },
         location: { type: 'string', example: 'wellington' },
         time: { type: 'string', example: '08:30' },
       },
@@ -94,7 +100,7 @@ export class MaramatakaController {
       {},
     );
     if (!result) {
-      throw new ServiceUnavailableException('Birth calendar data unavailable');
+      throw new ServiceUnavailableException('Calendar data unavailable');
     }
     return result;
   }

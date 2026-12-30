@@ -11,10 +11,10 @@ import { parseBirthday } from './api-query.dto';
 import { MaramatakaController } from './maramataka.controller';
 import { Logger } from '@nestjs/common';
 
-describe('birthday lookup', () => {
+describe('date lookup', () => {
   const birth = { date: '1990-03-15', location: 'wellington' };
 
-  it('omits private provider messages and stacks from birthday errors', async () => {
+  it('omits private provider messages and stacks from calculator errors', async () => {
     const service = new MaramatakaService({
       astronomyProvider: new AstronomyEngineProvider(),
       ruleSet: DEFAULT_MARAMATAKA_RULE_SET,
@@ -75,6 +75,22 @@ describe('birthday lookup', () => {
     });
   });
 
+  it.each(['1900-01-01', '2099-12-31'])(
+    'accepts the local boundary %s',
+    (date) => {
+      expect(() => parseBirthday({ ...birth, date })).not.toThrow();
+    },
+  );
+
+  it.each(['1899-12-31', '2100-01-01', '9999-12-31'])(
+    'rejects out-of-range %s',
+    (date) => {
+      expect(() => parseBirthday({ ...birth, date })).toThrow(
+        '1900 through 2099',
+      );
+    },
+  );
+
   it('rejects invalid dates, missing local times and unknown places', () => {
     expect(() => parseBirthday({ ...birth, date: '1990-02-30' })).toThrow();
     expect(() => parseBirthday({ ...birth, time: '24:00' })).toThrow();
@@ -86,22 +102,33 @@ describe('birthday lookup', () => {
 
   it('keeps the final Pipiri recurrence before a shifted Christchurch year boundary', async () => {
     const service = new MaramatakaService({
-      astronomyProvider: new CachedAstronomyProvider(new AstronomyEngineProvider()),
+      astronomyProvider: new CachedAstronomyProvider(
+        new AstronomyEngineProvider(),
+      ),
       ruleSet: DEFAULT_MARAMATAKA_RULE_SET,
     });
     const { location } = parseBirthday({ ...birth, location: 'christchurch' });
     const lookup = (now: Date) =>
-      service.getBirthday(location, new Date('2028-05-24T12:00:00+12:00'), true, now);
+      service.getBirthday(
+        location,
+        new Date('2028-05-24T12:00:00+12:00'),
+        true,
+        now,
+      );
     const current = await lookup(new Date('2029-05-14T12:00:00+12:00'));
     expect(current).toMatchObject({
       mata: 'Whiro',
       marama: 'Te Tahi o Pipiri',
       nextBirthday: { isCurrent: true, observedOnWhiro: false },
     });
-    expect(current?.nextBirthday?.startsAt.toISOString()).toMatch(/^2029-05-13T20:07/);
+    expect(current?.nextBirthday?.startsAt.toISOString()).toMatch(
+      /^2029-05-13T20:07/,
+    );
     if (!current?.nextBirthday) throw new Error('Expected May recurrence');
     const next = await lookup(current.nextBirthday.endsAt);
-    expect(next?.nextBirthday?.startsAt.toISOString()).toMatch(/^2029-06-11T19:54/);
+    expect(next?.nextBirthday?.startsAt.toISOString()).toMatch(
+      /^2029-06-11T19:54/,
+    );
   });
 
   it('distinguishes absent Ruhanui from a shortened marama in Wellington', async () => {
@@ -140,10 +167,11 @@ describe('birthday lookup', () => {
       marama: 'Ruhanui',
       birthMarker: { name: 'Ruhanui', englishName: 'Sharatan' },
       ruhanuiAbsentThisYear: true,
-      nextBirthday: { observedOnWhiro: true },
+      skippedShortMarama: true,
+      nextBirthday: { observedOnWhiro: false },
     });
     expect(both?.nextBirthday?.startsAt.toISOString()).toMatch(
-      /^2026-07-13T19:38/,
+      /^2029-07-10T19:08/,
     );
     const restored = await lookup('2023-07-17', '2027-01-01');
     expect(restored?.nextBirthday?.observedOnWhiro).toBe(false);
@@ -155,11 +183,17 @@ describe('birthday lookup', () => {
     expect(short).toMatchObject({
       marama: 'Te Tahi o Pipiri',
       ruhanuiAbsentThisYear: false,
-      nextBirthday: { observedOnWhiro: true, isCurrent: true },
+      nextBirthday: { observedOnWhiro: false, isCurrent: false },
     });
-    expect(short?.nextBirthday?.startsAt.toISOString()).toMatch(
-      /^2029-06-11T19:37/,
+    expect(short?.nextBirthday?.startsAt.getTime()).toBeGreaterThan(
+      Date.parse('2029-06-12T00:00Z'),
     );
+    if (!short?.nextBirthday) throw new Error('Expected an exact repeat');
+    const repeat = await service.getCurrentNight(
+      location,
+      short.nextBirthday.startsAt,
+    );
+    expect(repeat?.night.mata.name).toBe(short.mata);
   }, 60000);
 
   it('resolves a previous evening rise and rolls forward after the matching mata ends', async () => {
@@ -190,6 +224,12 @@ describe('birthday lookup', () => {
     const { location, date } = parseBirthday(birth);
     if (!result.nextBirthday) throw new Error('Expected a birthday');
     const { startsAt, endsAt } = result.nextBirthday;
+    expect(result.selectedSky?.rise?.risesAt.getTime()).toBeGreaterThanOrEqual(
+      +result.startsAt,
+    );
+    expect(result.selectedSky?.rise?.risesAt.getTime()).toBeLessThan(
+      +result.endsAt,
+    );
     const sky = result.birthdaySky;
     if (!sky?.rise) throw new Error('Expected Altair to rise');
     expect(sky.rise.risesAt.getTime()).toBeGreaterThanOrEqual(+startsAt);

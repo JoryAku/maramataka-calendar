@@ -29,7 +29,7 @@ import {
   BIRTHDAY_SERVICE,
   birthdayCacheProfile,
   birthdayOnly,
-} from './birthday-profile';
+} from './date-calculator-profile';
 
 export const ACTIVE_MARAMATAKA_RULE_SET = DEFAULT_MARAMATAKA_RULE_SET;
 
@@ -90,11 +90,11 @@ export class StubAstronomyProvider implements AstronomyProvider {
       throw new Error(`Invalid moonrise/moonset date format: ${date}`);
     }
 
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
     const moonrise = await this.getMoonRise(date, location);
-    const setsAt = this.localDateTimeToUtc(year, month, day + 1, 6, location);
+    const [year, month, day] = this.addIsoDateDays(date, 1)
+      .split('-')
+      .map(Number);
+    const setsAt = this.localDateTimeToUtc(year, month, day, 6, location);
 
     return {
       date,
@@ -168,27 +168,25 @@ export class StubAstronomyProvider implements AstronomyProvider {
   ): Promise<DawnSky> {
     const observedAt = this.stubDawnObservationTime(date, location);
 
-    const markerDefinitions: StarMarkerDefinition[] =
-      markers?.length
-        ? markers
-        : [
-            {
-              id: 'matariki',
-              name: 'Matariki',
-              type: 'asterism' as const,
-              englishName: 'Pleiades',
-              description:
-                'Pleiades; year-start marker in the dawn sky.',
-              seasonalAssociation: 'Year-start ariki for Te Tahi o Pipiri',
-              source: 'stub',
-              confidence: 'confirmed' as const,
-              representative: {
-                kind: 'fixed-equatorial' as const,
-                rightAscensionHours: 3.7914,
-                declinationDegrees: 24.1051,
-              },
+    const markerDefinitions: StarMarkerDefinition[] = markers?.length
+      ? markers
+      : [
+          {
+            id: 'matariki',
+            name: 'Matariki',
+            type: 'asterism' as const,
+            englishName: 'Pleiades',
+            description: 'Pleiades; year-start marker in the dawn sky.',
+            seasonalAssociation: 'Year-start ariki for Te Tahi o Pipiri',
+            source: 'stub',
+            confidence: 'confirmed' as const,
+            representative: {
+              kind: 'fixed-equatorial' as const,
+              rightAscensionHours: 3.7914,
+              declinationDegrees: 24.1051,
             },
-          ];
+          },
+        ];
 
     return {
       starMarkers: markerDefinitions.map((marker, index) => ({
@@ -213,7 +211,9 @@ export class StubAstronomyProvider implements AstronomyProvider {
         startsAt: new Date(observedAt.getTime() - 45 * 60_000),
         sunriseAt: new Date(observedAt.getTime() + 45 * 60_000),
         points: [-18, -12, -6, 0].map((altitudeDegrees, index) => ({
-          observedAt: new Date(observedAt.getTime() + (index - 1.5) * 30 * 60_000),
+          observedAt: new Date(
+            observedAt.getTime() + (index - 1.5) * 30 * 60_000,
+          ),
           altitudeDegrees,
           azimuthDegrees: 66 + index * 4,
           direction: 'E',
@@ -256,9 +256,7 @@ export class StubAstronomyProvider implements AstronomyProvider {
     };
   }
 
-  async getSunriseExtremes(
-    year: number,
-  ): Promise<DawnSky['sunriseExtremes']> {
+  async getSunriseExtremes(year: number): Promise<DawnSky['sunriseExtremes']> {
     return {
       year,
       northernmost: {
@@ -311,7 +309,9 @@ export class StubAstronomyProvider implements AstronomyProvider {
       }),
     );
 
-    return appearances.filter((marker): marker is StarMarker => Boolean(marker));
+    return appearances.filter((marker): marker is StarMarker =>
+      Boolean(marker),
+    );
   }
 
   async getStarFirstAppearancesForWindows(

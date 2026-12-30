@@ -7,7 +7,7 @@ export const BIRTHDAY_SERVICE = Symbol('BirthdayService');
 
 export function isBirthdayRequest(path: string) {
   return (
-    birthdayOnly || /^\/(api\/maramataka\/birthday|birthday)(\/|$)/i.test(path)
+    birthdayOnly || /^\/(api\/maramataka\/)?(date|birthday)(\/|$)/i.test(path)
   );
 }
 
@@ -25,11 +25,11 @@ export function birthdayCacheProfile(env: NodeJS.ProcessEnv) {
 }
 
 const publicPaths = new Set([
-  '/birthday',
-  '/birthday/',
-  '/birthday/index.html',
-  '/birthday/birthday.css',
-  '/birthday/birthday.js',
+  '/date',
+  '/date/',
+  '/date/index.html',
+  '/date/date.css',
+  '/date/date.js',
   '/api/locations',
   '/api/health',
   '/api/health/live',
@@ -75,12 +75,13 @@ export function birthdayAccess(
   let resetAt = 0;
   return (request, response, next) => {
     if (request.method === 'GET' || request.method === 'HEAD') {
-      if (request.path === '/') return response.redirect('/birthday/');
+      if (request.path === '/') return response.redirect('/date/');
       if (publicPaths.has(request.path)) return next();
     }
     if (
       request.method !== 'POST' ||
-      request.path !== '/api/maramataka/birthday'
+      (request.path !== '/api/maramataka/date' &&
+        request.path !== '/api/maramataka/birthday')
     ) {
       response.sendStatus(404);
       return;

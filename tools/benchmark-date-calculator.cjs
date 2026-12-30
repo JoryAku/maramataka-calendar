@@ -38,7 +38,7 @@ if (process.argv[2] === 'worker') {
         )
       : [],
   );
-  const dir = fs.mkdtempSync(path.join(tmpdir(), 'birthday-bench-'));
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'date-calculator-bench-'));
   const port = Number(process.env.BIRTHDAY_BENCH_PORT ?? 3184),
     url = 'http://127.0.0.1:' + port + '/api/';
   const child = fork(__filename, ['worker'], {
@@ -58,7 +58,7 @@ if (process.argv[2] === 'worker') {
   });
   const ready = new Promise((resolve, reject) => {
     const timeout = setTimeout(
-      () => reject(new Error('Birthday server not ready on port ' + port)),
+      () => reject(new Error('Calculator server not ready on port ' + port)),
       15000,
     );
     child.stdout.on('data', (chunk) => {
@@ -121,7 +121,7 @@ if (process.argv[2] === 'worker') {
       const times = await Promise.all(
         inputs.map(async (data) => {
           const a = performance.now();
-          const r = await fetch(url + 'maramataka/birthday', {
+          const r = await fetch(url + 'maramataka/date', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(data),
