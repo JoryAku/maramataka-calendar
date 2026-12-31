@@ -54,7 +54,7 @@ test('development calculator server does not set HSTS', async (t) => {
   const { origin } = await startServer(t, 'birthday', {
     NODE_ENV: 'development',
   });
-  const page = await fetch(origin + '/date/');
+  const page = await fetch(origin + '/');
   assert.equal(page.status, 200);
   assert.equal(page.headers.has('strict-transport-security'), false);
 });
@@ -186,18 +186,28 @@ test('built calculator server starts with isolated routes and 8× memory caches'
     });
     assert.equal(extreme.status, 400);
   }
-  assert.equal(new URL(page.url).pathname, '/date/');
-  for (const oldPath of ['/birthday', '/birthday/', '/birthday/index.html']) {
+  assert.equal(page.status, 200);
+  assert.equal(page.redirected, false);
+  for (const oldPath of [
+    '/date',
+    '/date/',
+    '/date/index.html',
+    '/birthday',
+    '/birthday/',
+    '/birthday/index.html',
+  ]) {
     const redirect = await request(oldPath + '?private-marker', {
       redirect: 'manual',
     });
     assert.equal(redirect.status, 308);
-    assert.equal(redirect.headers.get('location'), '/date/');
+    assert.equal(redirect.headers.get('location'), '/');
   }
   const html = await page.text();
   assert.ok(html.includes('<title>Maramataka Date Calculator</title>'));
   assert.ok(html.includes('<h1><span>Maramataka</span> Date Calculator</h1>'));
   for (const path of [
+    '/date.js',
+    '/date.css',
     '/date/date.js',
     '/date/date.css',
     '/api/locations',
@@ -262,7 +272,7 @@ for (const [engine, width] of [
         });
       });
       await page.clock.install();
-      await page.goto(origin + '/date/');
+      await page.goto(origin + '/');
       await page.selectOption('#place', 'wellington');
       assert.equal(
         await page.locator('#place option:not([value=""])').count(),
@@ -406,7 +416,12 @@ for (const [engine, width] of [
       await page.clock.fastForward('01:01');
       assert.equal(await page.inputValue('#date'), '');
       assert.equal(await page.inputValue('#place'), '');
-      assert.match(await page.textContent('#status'), /15 minutes/);
+      const notice = page.getByText(/15 minutes of inactivity/);
+      assert.equal(await notice.count(), 1);
+      assert.match(await notice.innerText(), /were cleared/);
+      await page.fill('#date', '2041-07-21');
+      assert.equal(await notice.count(), 1);
+      assert.match(await notice.innerText(), /Your details clear after/);
     },
   );
 }

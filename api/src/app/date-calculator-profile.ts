@@ -25,9 +25,9 @@ export function birthdayCacheProfile(env: NodeJS.ProcessEnv) {
 }
 
 const publicPaths = new Set([
-  '/date',
-  '/date/',
-  '/date/index.html',
+  '/',
+  '/date.css',
+  '/date.js',
   '/date/date.css',
   '/date/date.js',
   '/api/locations',
@@ -75,7 +75,8 @@ export function birthdayAccess(
   let resetAt = 0;
   return (request, response, next) => {
     if (request.method === 'GET' || request.method === 'HEAD') {
-      if (request.path === '/') return response.redirect('/date/');
+      if (['/date', '/date/', '/date/index.html'].includes(request.path))
+        return response.redirect(308, '/');
       if (publicPaths.has(request.path)) return next();
     }
     if (

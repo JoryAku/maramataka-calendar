@@ -34,8 +34,9 @@ inputs produced a date without needing the full registered rule set.
 ## Maramataka Date Calculator
 
 `POST /api/maramataka/date` accepts a local `date`, preset `location`
-and optional `time` (HH:mm). The standalone page is at `/date/`.
-Old `/birthday/` bookmarks redirect to `/date/`. The original
+and optional `time` (HH:mm). The standalone page is at `/`.
+Old `/date/` and `/birthday/` bookmarks redirect to `/` on the standalone
+server. The full calendar API still serves the calculator at `/date/`. The original
 `POST /api/maramataka/birthday` alias shares the same handler and quotas.
 Legacy response field names are retained for compatibility.
 The calculator accepts local dates from 1900-01-01 through 2099-12-31

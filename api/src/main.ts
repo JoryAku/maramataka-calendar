@@ -52,21 +52,20 @@ async function bootstrap() {
     .get(
       ['/birthday', '/birthday/', '/birthday/index.html'],
       (_request: Request, response: Response) =>
-        response.redirect(308, '/date/'),
+        response.redirect(308, birthdayOnly ? '/' : '/date/'),
     );
   if (birthdayOnly) app.use(birthdayAccess());
   configureRequestLimits(app.getHttpAdapter().getInstance());
-  app.use(
-    '/date',
-    serveStatic(join(__dirname, 'assets', 'date'), {
-      setHeaders(response) {
-        response.setHeader(
-          'Content-Security-Policy',
-          "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-        );
-      },
-    }),
-  );
+  const calculatorAssets = serveStatic(join(__dirname, 'assets', 'date'), {
+    setHeaders(response) {
+      response.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      );
+    },
+  });
+  app.use('/date', calculatorAssets);
+  if (birthdayOnly) app.use('/', calculatorAssets);
   app.enableCors({
     origin: getAllowedCorsOrigins(),
     methods: ['GET'],

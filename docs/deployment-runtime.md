@@ -28,7 +28,7 @@ errors. Serve it behind an HTTPS endpoint that redirects HTTP to HTTPS.
 Render terminates TLS upstream, so the header does not depend on Express
 trusting forwarded headers. Use a separate hostname for HTTP-only development.
 
-The standalone root redirects to `/date/`, as do legacy `/birthday/` links.
+The standalone calculator is served at `/`. Legacy `/date/` and `/birthday/` links redirect there.
 Only the calculator page and assets, GET locations, health checks and
 POST /api/maramataka/date (legacy alias /api/maramataka/birthday)
 are exposed. Other API routes including

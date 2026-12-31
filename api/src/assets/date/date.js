@@ -7,7 +7,7 @@ const result = document.querySelector('section');
 async function loadLocations() {
   if (window.location.protocol === 'file:') {
     const link = document.createElement('a');
-    link.href = 'http://localhost:3100/date/';
+    link.href = 'http://localhost:3100/';
     link.textContent = 'Open the local date calculator';
     statusLine.append('Locations need the running API. ', link);
     return;
@@ -239,7 +239,16 @@ function showDate(data) {
   result.focus();
 }
 
+const privacy = form.querySelector('.privacy');
+const privacyReminder = privacy.textContent;
+
+function restoreReminder() {
+  if (privacy.textContent !== privacyReminder)
+    privacy.textContent = privacyReminder;
+}
+
 form.oninput = () => {
+  restoreReminder();
   result.replaceChildren();
   statusLine.textContent = '';
 };
@@ -252,7 +261,7 @@ let idleTimer;
 function checkExpiry() {
   if (!expiresAt || Date.now() < expiresAt) return false;
   clearDetails();
-  statusLine.textContent =
+  privacy.textContent =
     'Your details were cleared after 15 minutes of inactivity.';
   return true;
 }
@@ -277,6 +286,7 @@ function clearDetails() {
   activeRequest?.abort();
   activeRequest = undefined;
   form.reset();
+  restoreReminder();
   form.querySelector('details').open = false;
   result.replaceChildren();
   for (const field of form.elements) field.disabled = false;

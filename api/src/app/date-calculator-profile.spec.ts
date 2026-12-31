@@ -50,9 +50,11 @@ describe('birthday profile', () => {
 
   it('restricts both the route and the method', () => {
     const send = client();
-    expect(send('GET', '/').redirect).toHaveBeenCalledWith('/date/');
+    expect(send('GET', '/date/').redirect).toHaveBeenCalledWith(308, '/');
     for (const path of [
-      '/date/',
+      '/',
+      '/date.js',
+      '/date.css',
       '/date/date.js',
       '/date/date.css',
       '/api/health/ready',
