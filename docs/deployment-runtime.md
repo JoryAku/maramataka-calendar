@@ -88,7 +88,10 @@ Before making the calculator service public:
   with an expiry check when a background tab resumes. Clearing the form
   cancels the browser request but cannot undo
   processing already started, saved calendar files or shared text. Calendar
-  downloads omit location and timezone unless the user opts in.
+  downloads run from the selected local time (midnight by default) to the
+  closing moonrise of that mata. The description includes both local moonrise
+  times. Location and timezone are omitted unless
+  the user opts in. Text sharing still refers to the next occurrence.
 
 For local verification install the Playwright browsers once with
 `npm exec -- playwright install chromium webkit`. These are not needed on the host.

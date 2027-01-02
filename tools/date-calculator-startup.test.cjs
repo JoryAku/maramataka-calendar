@@ -303,7 +303,7 @@ for (const [engine, width] of [
         }
         const pending = page.waitForResponse(origin + '/api/maramataka/date');
         await page.click('form button');
-        const { nextBirthday, selectedSky } = await (await pending).json();
+        const { selectedSky, endsAt } = await (await pending).json();
         await page.locator('figure canvas').waitFor();
         assert.equal(await page.locator('dialog').count(), 0);
         assert.ok(
@@ -325,17 +325,24 @@ for (const [engine, width] of [
         assert.doesNotMatch(shared, /1990|Wellington|08:30/);
         const event = await download(
           page,
-          'Download calendar event (.ics)',
+          'Download selected date (.ics)',
           'maramataka-date.ics',
         );
         const lines = event.toString().split('\r\n');
         assert.ok(lines.every((line) => Buffer.byteLength(line) <= 75));
         const ics = event.toString().replaceAll('\r\n ', '');
-        const utc = (iso) => iso.slice(0, 19).replace(/[-:]/g, '') + 'Z';
-        assert.ok(ics.includes('DTSTART:' + utc(nextBirthday.startsAt)));
-        assert.ok(ics.includes('DTEND:' + utc(nextBirthday.endsAt)));
+        // Wellington midnight and 08:30 are both on the preceding UTC day.
+        const start = estimated ? '19900314T110000Z' : '19900314T193000Z';
+        assert.ok(lines.includes('DTSTART:' + start));
+        assert.ok(
+          lines.includes(
+            'DTEND:' + endsAt.slice(0, 19).replace(/[-:]/g, '') + 'Z',
+          ),
+        );
+        const interval = await page.locator('.interval').first().innerText();
+        assert.ok(ics.replaceAll('\\,', ',').includes(interval));
         assert.match(ics, /Poutūterangi/);
-        assert.doesNotMatch(ics, /RRULE|1990-03-15|19900315/);
+        assert.doesNotMatch(ics, /RRULE|VALUE=DATE/);
         assert.equal(ics.includes('Estimated'), estimated);
         if (estimated) assert.match(ics, /LOCATION:Wellington/);
         else assert.doesNotMatch(ics, /LOCATION:|Wellington|Pacific\/Auckland/);
@@ -354,6 +361,8 @@ for (const [engine, width] of [
         .evaluateAll((nodes) => nodes.map((n) => Date.parse(n.dateTime)));
       assert.equal(dates.length, 4);
       assert.ok(dates[2] > dates[1]);
+      await page.fill('#date', '2023-07-17');
+      await page.fill('#time', '12:00');
       await page.route('**/api/maramataka/date', (route) =>
         route.fulfill({
           json: {
@@ -377,12 +386,14 @@ for (const [engine, width] of [
       await page.getByText(/no Ruhanui this year/).waitFor();
       const leapEvent = await download(
         page,
-        'Download calendar event (.ics)',
+        'Download selected date (.ics)',
         'maramataka-date.ics',
       );
       const leapText = leapEvent.toString().replaceAll('\r\n ', '');
       assert.doesNotMatch(leapText, /this year/i);
-      assert.match(leapText, /DTSTART:20290710T190800Z/);
+      assert.match(leapText, /^DTSTART:20230717T000000Z$/m);
+      assert.match(leapText, /^DTEND:20230717T200000Z$/m);
+      assert.doesNotMatch(leapText, /2029/);
       assert.doesNotMatch(leapText, /Whiro|birthday/i);
       const clear = page.getByText('Clear my details');
       await clear.click();

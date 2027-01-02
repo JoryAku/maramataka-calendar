@@ -25,7 +25,7 @@ async function loadLocations() {
   }
 }
 
-function calendarEvent({ startsAt, endsAt }, location, label, description) {
+function calendarEvent({ selectedAt, endsAt }, location, label, description) {
   const utc = (date) =>
     new Date(date)
       .toISOString()
@@ -54,9 +54,9 @@ function calendarEvent({ startsAt, endsAt }, location, label, description) {
     'VERSION:2.0',
     'PRODID:-//Maramataka//Date Calculator//EN',
     'BEGIN:VEVENT',
-    'UID:' + utc(startsAt) + '-' + escapeText(label) + '@maramataka.local',
+    'UID:' + utc(selectedAt) + '-' + escapeText(label) + '@maramataka.local',
     'DTSTAMP:' + utc(Date.now()),
-    'DTSTART:' + utc(startsAt),
+    'DTSTART:' + utc(selectedAt),
     'DTEND:' + utc(endsAt),
     'SUMMARY:Maramataka date · ' + escapeText(label),
     ...(location ? ['LOCATION:' + escapeText(location)] : []),
@@ -157,6 +157,41 @@ function showDate(data) {
   }
   addSky();
   add(
+    'small',
+    'Calendar event: ' +
+      (estimate ? 'midnight' : 'selected time') +
+      ' to next moonrise.',
+  );
+  const option = add('label', '');
+  option.className = 'include-place';
+  const includePlace = add('input', '', option);
+  includePlace.type = 'checkbox';
+  includePlace.autocomplete = 'off';
+  option.append('Include location in calendar event');
+  const calendar = add('button', 'Download selected date (.ics)');
+  calendar.className = 'share-text';
+  calendar.onclick = () => {
+    const description = [
+      'From the selected time until the end of this mata.',
+      includePlace.checked
+        ? 'Moonrise to next moonrise in ' + timezone + '.'
+        : 'Moonrise to next moonrise.',
+      format(data.startsAt, dateTime) + ' – ' + format(data.endsAt, dateTime),
+      estimate && 'Estimated from local midnight.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    downloadFile(
+      calendarEvent(
+        data,
+        includePlace.checked ? place.selectedOptions[0].text : '',
+        label,
+        description,
+      ),
+      'maramataka-date.ics',
+    );
+  };
+  add(
     'p',
     nextBirthday?.isCurrent ? 'Happening now' : 'Next occurrence',
   ).className = 'eyebrow repeat';
@@ -185,33 +220,6 @@ function showDate(data) {
       label +
       (isCurrent ? ' is happening now.' : ' returns on ' + day + '.') +
       (estimate ? ' (estimated)' : '');
-    const option = add('label', '');
-    option.className = 'include-place';
-    const includePlace = add('input', '', option);
-    includePlace.type = 'checkbox';
-    includePlace.autocomplete = 'off';
-    option.append('Include location in calendar event');
-    const calendar = add('button', 'Download calendar event (.ics)');
-    calendar.className = 'share-text';
-    calendar.onclick = () => {
-      const description = [
-        includePlace.checked
-          ? 'Moonrise to next moonrise in ' + timezone + '.'
-          : 'Moonrise to next moonrise.',
-        estimate && 'Estimated from local midnight.',
-      ]
-        .filter(Boolean)
-        .join('\n');
-      downloadFile(
-        calendarEvent(
-          nextBirthday,
-          includePlace.checked ? place.selectedOptions[0].text : '',
-          label,
-          description,
-        ),
-        'maramataka-date.ics',
-      );
-    };
     const button = add(
       'button',
       navigator.share ? 'Share as text' : 'Copy as text',
